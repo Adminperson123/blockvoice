@@ -1,5 +1,5 @@
 "use client";
-import { useState, useRef, type FormEvent } from "react";
+import { useEffect, useState, useRef, type FormEvent } from "react";
 import {
   desks,
   cities,
@@ -49,11 +49,16 @@ export default function Home() {
   const desk = desks[r.city];
   function go(next: typeof screen) {
     location.current++;
+    // iPhone: close the keyboard before the focused field is removed.
+    (document.activeElement as HTMLElement | null)?.blur();
     show(next);
     notice("");
     copy(false);
-    window.scrollTo(0, 0);
   }
+  // Scroll to the top only after the new screen has been drawn.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [screen]);
   async function login(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
@@ -231,6 +236,10 @@ export default function Home() {
           <span>Orange County, CA</span>
         )}
       </header>
+      <div className="notes" aria-live="polite">
+        {busy && <aside role="status">{busy}</aside>}
+        {error && <p role="alert">{error}</p>}
+      </div>
       {!user && screen === "home" && (
         <>
           <h1>Give your block a voice.</h1>
@@ -343,7 +352,7 @@ export default function Home() {
           <h1>{edit ? "What needs fixing?" : "Review your report."}</h1>
           <form onSubmit={edit ? prepare : persist}>
             <fieldset disabled={!!busy}>
-              {preview}
+              {!edit && preview}
               {edit ? (
                 <>
                   <label className="photo">
@@ -367,6 +376,7 @@ export default function Home() {
                       }}
                     />
                   </label>
+                  {preview}
                   {r.image && (
                     <button
                       type="button"
@@ -546,8 +556,6 @@ export default function Home() {
           </form>
         </>
       )}
-      {busy && <aside role="status">{busy}</aside>}
-      {error && <p role="alert">{error}</p>}
       <footer>For non-emergency issues only. Call 911 in an emergency.</footer>
     </main>
   );

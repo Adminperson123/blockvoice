@@ -352,3 +352,49 @@ h1 {
 aside {
   margin-bottom: 14px;
 }
+
+/* Phone scroll fixes (iPhone Safari). */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+body {
+  min-height: 100dvh;
+}
+/* Messages float above the page, so showing one never moves the content. */
+.notes {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  z-index: 5;
+  max-width: 760px;
+  margin: 0 auto;
+  pointer-events: none;
+}
+.notes aside,
+.notes [role="alert"] {
+  margin: 8px 0 0;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid #ccd5cb;
+  background: #ffffff;
+}
+.notes aside {
+  background: #e6efe4;
+}
+/* The photo keeps one fixed box, so the page does not grow as it loads. */
+.preview {
+  display: block;
+  height: 240px;
+  max-height: none;
+  margin: 12px 0;
+  background: #eff5eb;
+}
+/* 16px or larger on every field: smaller makes iPhone zoom and shift on focus. */
+input,
+select,
+textarea,
+.photo input {
+  font-size: 16px;
+}
