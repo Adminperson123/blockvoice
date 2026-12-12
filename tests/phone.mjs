@@ -98,11 +98,18 @@ try {
   await click("Sign in");
   await page.getByText(/Reference entered/).waitFor({ timeout: 4000 });
   await click("Report an issue →");
+  await page.getByLabel("City", { exact: true }).selectOption("Santa Ana");
+  await page.getByLabel("Issue type").selectOption("Graffiti");
   await click("Continue manually");
+  await page.getByText("Santa Ana graffiti removal", {exact:true}).waitFor({timeout:3000});
+  assert.equal(await page.locator("a[href^=tel]").getAttribute("href"),"tel:+17146672780");
+  await page.getByLabel("Issue type").selectOption("Broken sidewalk");
   await page.getByLabel("Address or intersection").fill("Test street");
   await page.getByLabel("Description").fill("Broken sidewalk.");
   await click("Save and see where to report");
   await page.getByRole("button", { name: "Copy report", exact: true }).waitFor({ timeout: 4000 });
+  assert.equal(await page.locator("a[href^=tel]").getAttribute("href"),"tel:+17146473380");
+  await fits();
   console.log(
     "Login, wrong password, photo, AI draft, city link, clipboard, encrypted history, manual report and widths 320/390/430/1024 passed.",
   );

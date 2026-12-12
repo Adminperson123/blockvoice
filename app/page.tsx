@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, useRef, type FormEvent } from "react";
 import {
-  desks,
+  destination,
   cities,
   kinds,
   reportText,
@@ -46,7 +46,16 @@ export default function Home() {
   const [locked, lock] = useState(false);
   const [copied, copy] = useState(false);
   const location = useRef(0);
-  const desk = desks[r.city];
+  const desk = destination(r.city, r.kind);
+  const routing = desk.source && (
+    <aside>
+      {desk.instructions}{" "}
+      <a href={desk.source} target="_blank" rel="noreferrer">City instructions ↗</a>
+      {desk.phone && <a className="action" href={"tel:+1"+desk.phone.replaceAll("-","")}>
+        Call {desk.office} at {desk.phone}
+      </a>}
+    </aside>
+  );
   function go(next: typeof screen) {
     location.current++;
     // iPhone: close the keyboard before the focused field is removed.
@@ -136,7 +145,7 @@ export default function Home() {
       notice(
         item.reference
           ? "Your reference was saved on this device."
-          : "Your draft is saved. Finish on the city site.",
+          : "Your draft is saved. Finish on the linked site.",
       );
     } catch {
       notice("Unable to save. Check your browser storage.");
@@ -406,6 +415,7 @@ export default function Home() {
               ) : (
                 <>
                   <h3>{desk.name}</h3>
+                  {routing}
                   {category}
                 </>
               )}
@@ -485,6 +495,7 @@ export default function Home() {
           <article>
             {preview}
             <p className="text">{reportText(r)}</p>
+            {routing}
             {r.source && (
               <p>
                 {r.guidance}{" "}
@@ -495,8 +506,8 @@ export default function Home() {
             )}
             {!r.reference && (
               <p>
-                Paste this report into the city form
-                {r.image ? ", attach the photo" : ""} and submit it there.
+                Use the report details on the linked form
+                {r.image ? ", attach the photo if supported," : ""} and submit it there.
                 Saving here does not notify the city.
               </p>
             )}
@@ -523,7 +534,7 @@ export default function Home() {
               rel="noreferrer"
               onClick={() => {
                 if (!copied && navigator.clipboard) {
-                  void navigator.clipboard.writeText(reportText(r)).then(()=>copy(true)).catch(()=>notice("Use Copy report before pasting into the city form."));
+                  void navigator.clipboard.writeText(reportText(r)).then(()=>copy(true)).catch(()=>notice("Use Copy report before opening the form."));
                 }
               }}
               href={desk.url}
