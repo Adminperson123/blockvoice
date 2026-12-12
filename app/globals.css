@@ -391,6 +391,15 @@ body {
   margin: 12px 0;
   background: #eff5eb;
 }
+.blank {
+  display: grid;
+  place-items: center;
+  border: 2px dashed #9aa79c;
+  border-radius: 12px;
+  color: #6b776d;
+  font-size: 96px;
+  font-weight: 700;
+}
 /* 16px or larger on every field: smaller makes iPhone zoom and shift on focus. */
 input,
 select,

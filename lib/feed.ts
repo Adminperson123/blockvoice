@@ -1,7 +1,8 @@
 // The public feed, and the checks reporters make on open reports.
 import { db, photoUrl } from "./db";
 
-export const POINTS = { report: 10, check: 2 };
+// A report in words earns less; the reporter who adds its photo earns the most.
+export const POINTS = { report: 10, check: 2, words: 5, photo: 15 };
 
 export type Card = {
   id: string;
@@ -11,7 +12,7 @@ export type Card = {
   place: string;
   lat: number;
   lng: number;
-  photo: string;
+  photo: string | null;
   status: "open" | "fixed";
   reportedAt: string;
   lastCheckedAt: string;
@@ -32,7 +33,7 @@ type Row = {
   place: string;
   lat: number;
   lng: number;
-  photo_path: string;
+  photo_path: string | null;
   status: "open" | "fixed";
   reported_at: string;
   last_checked_at: string;
@@ -58,7 +59,7 @@ export function card(row: unknown): Card {
     place: r.place,
     lat: r.lat,
     lng: r.lng,
-    photo: photoUrl(r.photo_path),
+    photo: r.photo_path ? photoUrl(r.photo_path) : null,
     status: r.status,
     reportedAt: r.reported_at,
     lastCheckedAt: r.last_checked_at,

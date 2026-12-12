@@ -34,6 +34,8 @@ BlockVoice lets a resident report a street problem with one photo. Claude names 
 - The eight reports by "BlockVoice demo" are examples, marked Demo on the screen. Their photos are from Wikimedia Commons and are not of the places named.
 - The live site runs on Claude. Claude names the problem from the photo and reads a described place, and uses Tavily search and extract to read the city's own reporting page. The OpenAI path stays in the code as a spare and has no key on the live site.
 - A place given as a description gets an approximate map pin, and the report says so.
+- A report can be sent in words with no photo. It earns 5 points and shows a question mark in the feed. The first reporter to add the photo earns 15 points, or 5 if it is their own report. The added photo is not checked against the report yet.
+- The email to the city does not name the reporter.
 - The council letter opens in the resident's own email app with no address filled in. The app does not look up council members yet.
 - Sign-up asks for a mobile phone and a home address, one reporter per phone and per address. Only a keyed fingerprint of each is stored. The phone is not confirmed by a text code yet and the address is not checked against a map.
 - No sponsor has signed on. Points have no cash value.

@@ -13,8 +13,7 @@ export function compose(r: {
   lat: number;
   lng: number;
   description: string;
-  reporter: string;
-  photo: string;
+  photo: string | null;
   reportedAt: Date;
 }): Mail | null {
   const inbox = inboxes[r.city];
@@ -36,9 +35,9 @@ export function compose(r: {
       "Map: https://www.google.com/maps?q=" + r.lat.toFixed(6) + "," + r.lng.toFixed(6),
       "Seen: " + when + " Pacific time",
       "Description: " + r.description,
-      "Photo: attached, and at " + r.photo,
+      r.photo ? "Photo: attached, and at " + r.photo : "Photo: none yet. The problem was described in words.",
       "Please reply with the service request number so the reporter can follow it.",
-      "Reported by " + r.reporter + " through BlockVoice, an independent resident reporting tool. It is not a city service.",
+      "Reported through BlockVoice, an independent resident reporting tool. It is not a city service.",
     ].join("\n\n"),
   };
 }
@@ -47,7 +46,7 @@ export function compose(r: {
  * City sending is off unless CITY_EMAIL_LIVE is "1". Until then the email goes
  * to REPORT_EMAIL_TEST_TO when that is set, and nowhere when it is not.
  */
-export async function send(mail: Mail | null, photoBase64: string, post: typeof fetch = fetch): Promise<Sent> {
+export async function send(mail: Mail | null, photoBase64: string | null, post: typeof fetch = fetch): Promise<Sent> {
   if (!mail) return { to: null, status: "no city email desk" };
   const live = process.env.CITY_EMAIL_LIVE === "1";
   const recipient = live ? mail.to : process.env.REPORT_EMAIL_TEST_TO;
@@ -65,7 +64,7 @@ export async function send(mail: Mail | null, photoBase64: string, post: typeof 
         to: [recipient],
         subject: live ? mail.subject : "[Test, not sent to " + mail.to + "] " + mail.subject,
         text: mail.text,
-        attachments: [{ filename: "photo.jpg", content: photoBase64 }],
+        ...(photoBase64 && { attachments: [{ filename: "photo.jpg", content: photoBase64 }] }),
       }),
       signal: AbortSignal.timeout(15000),
     });

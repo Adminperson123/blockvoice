@@ -26,6 +26,9 @@ test("the city address comes from the fixed list, never from the report", () => 
   assert.equal(mail?.to, "311@lacity.org");
   assert.match(mail!.text, /34\.053700, -118\.242800/);
   assert.equal(compose({ ...report, city: "Irvine" }), null);
+  // The email names no reporter, and says so when there is no photo.
+  assert.ok(!mail!.text.includes("Ana"));
+  assert.match(compose({ ...report, photo: null })!.text, /Photo: none yet/);
 });
 
 test("no email goes to a city unless city sending is switched on", async () => {
@@ -156,6 +159,9 @@ test("a snap needs a JPEG and a location", () => {
   assert.ok(Snap.safeParse({ token: "t", image, lat: 34, lng: -118 }).success);
   assert.ok(Snap.safeParse({ token: "t", image, address: "200 N Spring St, Los Angeles" }).success);
   assert.ok(!Snap.safeParse({ token: "t", image }).success);
+  // A report in words needs no photo, but it does need the words.
+  assert.ok(Snap.safeParse({ token: "t", address: "pothole on the 405 north at Wilshire" }).success);
+  assert.ok(!Snap.safeParse({ token: "t", lat: 34, lng: -118 }).success);
   assert.ok(!Snap.safeParse({ token: "t", image: "not a photo", lat: 34, lng: -118 }).success);
   assert.ok(!Snap.safeParse({ token: "t", image, lat: 34, lng: -118, to: "x@example.org" }).success);
 });

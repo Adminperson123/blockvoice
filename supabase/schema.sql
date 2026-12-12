@@ -24,7 +24,7 @@ create table if not exists reports (
   place text not null,
   lat double precision not null,
   lng double precision not null,
-  photo_path text not null,
+  photo_path text,
   status text not null default 'open' check (status in ('open', 'fixed')),
   reported_at timestamptz not null default now(),
   last_checked_at timestamptz not null default now(),
@@ -36,6 +36,8 @@ create table if not exists reports (
   guidance text,
   source text
 );
+-- A report sent in words has no photo until a reporter adds one.
+alter table reports alter column photo_path drop not null;
 create index if not exists reports_open_oldest on reports (status, reported_at);
 
 create table if not exists checks (

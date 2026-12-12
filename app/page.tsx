@@ -143,7 +143,7 @@ export default function Home() {
     status("Sending. Working out what this is and writing to the city…");
     notice("");
     try {
-      const data = await post("/api/snap", { token: me.token, image: image.split(",")[1], ...where });
+      const data = await post("/api/snap", { token: me.token, image: image ? image.split(",")[1] : undefined, ...where });
       remember({ ...me, points: data.points ?? me.points + data.earned });
       setSent(data);
       hold("");
@@ -174,6 +174,23 @@ export default function Home() {
     } catch {
       status("");
       notice("That photo could not be read. Try another.");
+    }
+  }
+  async function pictured(c: Card, file: File) {
+    if (!me) return go("create");
+    status("Adding your photo…");
+    notice("");
+    tell("");
+    try {
+      const image = await photo(file);
+      const data = await post("/api/photo", { token: me.token, id: c.id, image: image.split(",")[1] });
+      if (data.points !== null) remember({ ...me, points: data.points });
+      await load();
+      tell("Photo added. You earned " + data.earned + " points.");
+    } catch (err) {
+      notice((err as Error).message || "That photo could not be read. Try another.");
+    } finally {
+      status("");
     }
   }
   async function checked(c: Card, stillThere: boolean) {
@@ -210,7 +227,7 @@ export default function Home() {
       "Dear Council Member,",
       "I live in your district. A problem at " + c.place + ", " + c.city + " (" + c.kind.toLowerCase() + ") was reported on " + day(c.reportedAt) + " and is still there after " + span(c.reportedAt, now) + ".",
       "Map: https://www.google.com/maps?q=" + c.lat + "," + c.lng,
-      "Photo: " + c.photo,
+      c.photo ? "Photo: " + c.photo : "There is no photo yet.",
       "Please ask the responsible department to fix it, and let me know when it is scheduled.",
       "Thank you,",
     ].join("\n\n");
@@ -223,7 +240,13 @@ export default function Home() {
     const target = goal(c.city, c.kind);
     return (
       <article key={c.id} className={isOpen ? tone(c) : undefined}>
-        <img className="preview shot" src={c.photo} alt={c.kind + " at " + c.place} loading="lazy" />
+        {c.photo ? (
+          <img className="preview shot" src={c.photo} alt={c.kind + " at " + c.place} loading="lazy" />
+        ) : (
+          <div className="preview shot blank" role="img" aria-label="No photo yet">
+            ?
+          </div>
+        )}
         <span
           className={isOpen ? "badge " + tone(c) : "badge"}
           style={isOpen ? { fontSize: 15 + Math.min(21, openDays(c) * 0.7) } : undefined}
@@ -281,6 +304,27 @@ export default function Home() {
         {isOpen && (
           <small>
             <a href={letter(c)}>Write to your council member from your own email ↗</a>
+          </small>
+        )}
+        {!c.photo && isOpen && !mine && (
+          <label className="snap">
+            Add the photo
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              disabled={!!busy}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (f) void pictured(c, f);
+              }}
+            />
+          </label>
+        )}
+        {!c.photo && isOpen && (
+          <small>
+            Reported in words, with no photo yet. The reporter who adds the photo earns 15 points.
           </small>
         )}
         {!mine && (
@@ -430,26 +474,26 @@ export default function Home() {
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
-                    if (held) void send(held, { address: address.trim() });
+                    void send(held, { address: address.trim() });
                   }}
                 >
                   {held && <img className="preview shot" src={held} alt="Your photo" />}
                   <label>
-                    Where is the problem?
+                    {held ? "Where is the problem?" : "What is the problem, and where?"}
                     <input
                       required
                       maxLength={300}
                       value={address}
                       onChange={(e) => setAddress(e.target.value)}
-                      placeholder="Address, or describe the place"
+                      placeholder={held ? "Address, or describe the place" : "Pothole on the 405 north at Wilshire"}
                     />
                   </label>
-                  {held ? (
-                    <button disabled={!!busy}>Send report</button>
-                  ) : (
+                  <button disabled={!!busy}>{held ? "Send report" : "Send without a photo"}</button>
+                  {!held && (
                     <small>
-                      Type it or use the microphone on your keyboard. For example: the overpass where the 10
-                      crosses the 405. Then take the photo.
+                      Type it or use the microphone on your keyboard. Then take the photo above, or send it
+                      without one. A report with no photo earns 5 points and shows a question mark until a
+                      reporter adds the photo.
                     </small>
                   )}
                 </form>
@@ -473,7 +517,7 @@ export default function Home() {
               <h2>Done. You earned {sent.earned} points.</h2>
               {item(sent.report, true)}
               {!sent.classified && (
-                <aside>The photo was saved, but the AI review is not switched on, so it is filed as Other.</aside>
+                <aside>The report was saved, but the AI review did not run, so it is filed as Other.</aside>
               )}
               {sent.mail && (
                 <article>
