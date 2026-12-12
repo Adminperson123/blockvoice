@@ -32,7 +32,7 @@ BlockVoice lets a resident report a street problem with one photo. Claude names 
 - A check on someone else's report earns 2 points, once per report per day. Checking your own report earns nothing.
 - Red, yellow and green use the goal the city publishes: Los Angeles potholes within the next business day (StreetsLA, "How do we fix potholes"; one news report says the city has since dropped that line) and graffiti within a week (Office of Community Beautification). Every other kind and city has no published goal we found and is measured against 7 days, and the screen says so.
 - The eight reports by "BlockVoice demo" are examples, marked Demo on the screen. Their photos are from Wikimedia Commons and are not of the places named.
-- The live site has no Claude key. OpenAI (`gpt-6-luna`) names the problem and reads a described place, and Tavily finds the city's own reporting page. The Claude path is in the code and runs when `ANTHROPIC_API_KEY` is set. Where this script says "Claude", say "AI" unless that key is in.
+- The live site runs on Claude. Claude names the problem from the photo and reads a described place, and uses Tavily search and extract to read the city's own reporting page. The OpenAI path stays in the code as a spare and has no key on the live site.
 - A place given as a description gets an approximate map pin, and the report says so.
 - The council letter opens in the resident's own email app with no address filled in. The app does not look up council members yet.
 - Sign-up asks for a mobile phone and a home address, one reporter per phone and per address. Only a keyed fingerprint of each is stored. The phone is not confirmed by a text code yet and the address is not checked against a map.

@@ -7,7 +7,8 @@ import { cities, desks, type City, type Issue } from "./cities";
 import { db, photoUrl } from "./db";
 import { card, COLUMNS, POINTS } from "./feed";
 import { compose, send } from "./mail";
-import { look, pinpoint } from "./openai";
+import { extract } from "./claude";
+import { look, pinpoint, PLACE, Spot } from "./openai";
 import { locate } from "./place";
 import { draft } from "./report";
 
@@ -86,6 +87,13 @@ async function classify(city: string, image: string, notes: string, signal?: Abo
   }
 }
 
+// Claude reads a described place when its key is set, OpenAI otherwise.
+async function readPlace(words: string, signal?: AbortSignal) {
+  if (!process.env.ANTHROPIC_API_KEY) return pinpoint(words, signal);
+  const loose = z.object({ search: z.string(), lat: z.number(), lng: z.number() });
+  return Spot.parse(await extract(JSON.stringify({ description: words }), loose, { system: PLACE, signal }));
+}
+
 export async function snap(
   who: { id: string; name: string },
   input: z.infer<typeof Snap>,
@@ -97,8 +105,8 @@ export async function snap(
   // Not an address the map knows: read it as a description of the place.
   // The place name still comes from the map, never from the model.
   let described = "";
-  if (!where && input.address && process.env.OPENAI_API_KEY) {
-    const spot = await pinpoint(input.address, signal).catch(() => null);
+  if (!where && input.address && (process.env.ANTHROPIC_API_KEY || process.env.OPENAI_API_KEY)) {
+    const spot = await readPlace(input.address, signal).catch(() => null);
     const near = spot && (await locate({ lat: spot.lat, lng: spot.lng }).catch(() => null));
     if (spot && near) {
       where = near;

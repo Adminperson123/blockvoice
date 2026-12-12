@@ -12,7 +12,7 @@ a public feed until someone confirms it is fixed.
 
 - One photo is the whole report. The phone adds the location, or the reporter types an address.
 - AI names the problem from the picture: Claude when `ANTHROPIC_API_KEY` is set (`lib/report.ts`,
-  `lib/claude.ts`), otherwise OpenAI (`lib/openai.ts`). The live site runs on OpenAI today.
+  `lib/claude.ts`), otherwise OpenAI (`lib/openai.ts`). The live site runs on Claude.
 - A place can be typed or dictated as a description ("the overpass where the 10 crosses the 405")
   and the AI turns it into a map pin, marked approximate.
 - Tavily searches the city's own website for how to report it and the link is shown on the report
