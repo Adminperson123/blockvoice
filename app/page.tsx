@@ -56,7 +56,7 @@ export default function Home() {
     <header><strong>Open Sign</strong><span>Claude × Tavily</span></header>
     {!plan ? <>
       <h1>What are you opening?</h1>
-      <p>Find the permits, fees and people to call before you open. Each step links to an official page.</p>
+      <p>Find the permits, fees and people to call before you open. See nearby competitors and three ways to reach your first customers.</p>
       <form onSubmit={submit}>
         <label>Business type<input required minLength={2} maxLength={90} disabled={busy} placeholder="Taco truck" value={business} onChange={e=>setBusiness(e.target.value)}/></label>
         <label>City<input required minLength={2} maxLength={90} disabled={busy} value={city} onChange={e=>setCity(e.target.value)}/></label>
@@ -78,6 +78,13 @@ export default function Home() {
       </article>)}
       <h2>Who to call</h2>
       {plan.steps.filter((s,i,a)=>a.findIndex(t=>t.office===s.office && t.phone===s.phone)===i).map((step,i)=><article key={i}><h3>{step.office||step.title}</h3><p><Phone step={step}/></p><Source url={step.url}/></article>)}
+      <h2>Local market</h2>
+      {plan.competitors.length ? <>
+        {plan.competitors.map(c=><article key={c.name}><h3>{c.name}</h3><p>{c.detail||unknown}</p><Source url={c.url}/></article>)}
+        {plan.gap && <aside><h3>A gap to test</h3><p>{plan.gap}</p></aside>}
+      </> : <p>We could not verify any local competitors from this search.</p>}
+      <h2>First customers</h2>
+      <ol>{plan.moves.map(move=><li key={move}>{move}</li>)}</ol>
     </>}
   </main>;
 }

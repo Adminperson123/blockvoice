@@ -21,8 +21,9 @@ test("Claude searches, reads, then returns only sourced details",async()=>{
   const replies=[
     {type:"tool_use",id:"toolu_a",name:"tavily_search",input:{query:"Business license"}},
     {type:"tool_use",id:"toolu_b",name:"tavily_extract",input:{ids:[0]}},
+    {type:"tool_use",id:"toolu_c",name:"tavily_search",input:{query:"Salon Anaheim",market:true}},
     {type:"text",text:"ready"},
-    {type:"text",text:JSON.stringify({steps:[step,{...step,source:5}]})}
+    {type:"text",text:JSON.stringify({steps:[step,{...step,source:1},{...step,source:5}],competitors:[{source:1,name:"Test Salon",priceOrRating:"$20"},{source:1,name:"Missing",priceOrRating:""}],gap:"Test evenings.",moves:["Offer a trial.","Host a preview.","Ask for referrals."]})}
   ];
   const lines:string[]=[];
   const result=await makePlan({business:"Salon",city:"Anaheim"},line=>lines.push(line),{
@@ -31,9 +32,11 @@ test("Claude searches, reads, then returns only sourced details",async()=>{
       return Response.json({id:"msg_test",type:"message",role:"assistant",model:"test",content:[block],stop_reason:block.type==="text"?"end_turn":"tool_use",usage:{input_tokens:1,output_tokens:1}});
     }
   },{
-    search:async()=>({results:[{url,content:"Business license"}]}),
+    search:async q=>({results:q==="Salon Anaheim"?[{url:"https://example.com/salon",content:"Test Salon manicure $200"}]:[{url,content:"Business license"}]}),
     extract:async()=>({results:[{url,rawContent:"City Hall Business license Apply here. A-42"}]})
   });
+  assert.deepEqual(result.competitors,[{name:"Test Salon",url:"https://example.com/salon",detail:""}]);
+  assert.equal(result.moves.length,3);
   assert.equal(result.steps.length,1);
   assert.equal(result.steps[0].form,"A-42");
   assert.equal(result.steps[0].url,url);
