@@ -19,6 +19,7 @@ demo path.
 | `app/api/chat/route.ts` | POST. Streams the reply to the browser as JSON lines. Holds the system prompt. |
 | `app/api/extract/route.ts` | POST `{ text }`. Returns JSON checked against a zod schema. |
 | `lib/claude.ts` | The only file that calls Claude: `streamChat`, `runWithTools`, `extract`, the tools, the model ids. |
+| `lib/guard.ts` | Guards for the API routes: size caps, a rate limit per IP, the optional passcode. |
 | `tests/` | Fast tests. No network. They use canned API replies. |
 
 Stack: Next.js 16 (App Router, TypeScript, Tailwind 4), `@anthropic-ai/sdk`, zod. No database and
@@ -32,9 +33,13 @@ no login. Add one only if the demo path needs it.
 - **Text in, JSON out:** change the `Summary` schema in `app/api/extract/route.ts`, or add a new
   route that calls `extract(prompt, schema)`.
 - **A one-off call with tools and no streaming:** `runWithTools(messages, tools)`.
-- **A new server endpoint:** `app/api/<name>/route.ts`. Call `lib/claude.ts` from there.
+- **A new server endpoint:** `app/api/<name>/route.ts`. Call `guard(request)` first, check the
+  body with a zod schema that has size caps, then call `lib/claude.ts`.
 - **The screen:** `app/page.tsx`. A new page is `app/<name>/page.tsx`.
 - **A quick, cheap call:** pass `{ model: FAST_MODEL }`. For a hard task pass `{ effort: "high" }`.
+- **Replies get cut off:** raise `CHAT_MAX_TOKENS` in `app/api/chat/route.ts` (2,000 now, and it
+  counts the model's thinking). `extract` uses the fast model with a 2,000 cap unless you pass
+  `{ model: MODEL, maxTokens }`.
 
 ## Claude API rules
 
@@ -47,6 +52,18 @@ no login. Add one only if the demo path needs it.
 - The key is read only from `process.env.ANTHROPIC_API_KEY`, on the server. Never import
   `lib/claude.ts` code into a `"use client"` file (types are fine). Never add a `NEXT_PUBLIC_` key.
 - The browser sends the chat history back as plain text each turn. Keep it append-only.
+
+## Guards on the API routes
+
+Both routes spend Oscar's API key, so both call `guard(request)` from `lib/guard.ts` first.
+
+- Size caps: a chat is at most 40 messages, 8,000 characters each, 32,000 in total. Extract text
+  is at most 20,000 characters. Over a cap is a 400.
+- Rate limit: 20 requests per minute per IP, both routes together, then a 429. It is counted in
+  memory on each server instance. It is a demo guard, not real protection.
+- Passcode: when the `DEMO_PASSCODE` env var is set, both routes need the `x-demo-passcode` header
+  or answer 401. The page then shows a passcode field. When it is not set, nothing changes.
+- Set DEMO_PASSCODE before the first public deploy, so strangers cannot spend the API key.
 
 ## Run and check
 
@@ -70,8 +87,10 @@ still loads and the API answers `500 { "error": "ANTHROPIC_API_KEY is not set" }
    project.
 2. Oscar sets the key himself: `vercel env add ANTHROPIC_API_KEY production`. He types the value
    into the prompt. It is never pasted in chat.
-3. Run `vercel deploy --prod` again so the new deploy picks up the key.
-4. Open the live URL on a phone and run the demo path once.
+3. Oscar sets the passcode the same way: `vercel env add DEMO_PASSCODE production`. He tells the
+   people who should try the demo.
+4. Run `vercel deploy --prod` again so the new deploy picks up both values.
+5. Open the live URL on a phone and run the demo path once.
 
 ## Next.js notes
 

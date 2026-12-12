@@ -149,6 +149,18 @@ test("streamChat reports a refusal instead of running tools", async () => {
   assert.equal(api.sent.length, 1);
 });
 
+test("streamChat says when a reply hits the output cap", async () => {
+  for (const tools of [defaultTools, []]) {
+    const api = fakeApi([sse(finalTurn, "max_tokens")]);
+    const events: ChatEvent[] = [];
+    for await (const event of await streamChat(ask, { tools, maxTokens: 2000, fetch: api.fetch })) {
+      events.push(event);
+    }
+    assert.equal(api.sent[0].body.max_tokens, 2000);
+    assert.deepEqual(events.at(-1), { type: "truncated" });
+  }
+});
+
 test("runWithTools loops until Claude is done", async () => {
   const api = fakeApi([json(message(toolTurn, "tool_use")), json(message(finalTurn, "end_turn"))]);
   const result = await runWithTools(ask, defaultTools, { fetch: api.fetch });
@@ -165,6 +177,18 @@ test("extract returns JSON checked against the zod schema", async () => {
   const Person = z.object({ name: z.string(), age: z.number() });
   const api = fakeApi([json(message([{ type: "text", text: '{"name":"Ada","age":36}' }], "end_turn"))]);
   assert.deepEqual(await extract("Ada is 36.", Person, { fetch: api.fetch }), { name: "Ada", age: 36 });
+
+  // Defaults: the fast model, low effort and a small output cap.
+  assert.equal(api.sent[0].body.model, FAST_MODEL);
+  assert.equal(api.sent[0].body.max_tokens, 2000);
+  assert.equal(api.sent[0].body.output_config.effort, "low");
+  assert.equal(api.sent[0].body.fallbacks, undefined);
+
+  // The caller can ask for the main model and more room.
+  const big = fakeApi([json(message([{ type: "text", text: '{"name":"Ada","age":36}' }], "end_turn"))]);
+  await extract("Ada is 36.", Person, { model: MODEL, maxTokens: 16000, fetch: big.fetch });
+  assert.equal(big.sent[0].body.model, MODEL);
+  assert.equal(big.sent[0].body.max_tokens, 16000);
 
   const format = api.sent[0].body.output_config.format;
   assert.equal(format.type, "json_schema");

@@ -1,12 +1,13 @@
 // POST /api/extract  { text: string }  ->  { data: { ...fields below } }
-// Turns free text into JSON that matches a zod schema.
+// Turns free text into JSON that matches a zod schema. Uses the fast model
+// with a small output cap; pass { model: MODEL, maxTokens } to extract() for more.
+// Answers 400 (bad or oversized body), 401 (passcode), 429 (rate limit) as JSON.
 
 import { z } from "zod";
 import { errorResponse, extract } from "@/lib/claude";
+import { ExtractBody, badRequest, guard } from "@/lib/guard";
 
 export const maxDuration = 300;
-
-const Body = z.object({ text: z.string().min(1) });
 
 // Example shape. Replace it with the fields your demo needs.
 const Summary = z.object({
@@ -17,10 +18,12 @@ const Summary = z.object({
 });
 
 export async function POST(request: Request) {
-  const body = Body.safeParse(await request.json().catch(() => null));
-  if (!body.success) {
-    return Response.json({ error: "Send { text } with some text in it" }, { status: 400 });
-  }
+  const blocked = guard(request); // rate limit, then the optional passcode
+  if (blocked) return blocked;
+
+  const body = ExtractBody.safeParse(await request.json().catch(() => null));
+  if (!body.success) return badRequest(body.error);
+
   try {
     const data = await extract(
       `Read the text below and fill in the fields.\n\n<text>\n${body.data.text}\n</text>`,

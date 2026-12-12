@@ -3,31 +3,29 @@
 //   {"type":"text","text":"..."}      a piece of the reply
 //   {"type":"tool","name":"...",...}  Claude used a tool
 //   {"type":"retry","drop":12}        remove the last 12 characters of text
+//   {"type":"truncated"}              the reply hit the output cap
 //   {"type":"refusal"} | {"type":"error","message":"..."} | {"type":"done"}
+// Answers 400 (bad or oversized body), 401 (passcode), 429 (rate limit) as JSON.
 
-import { z } from "zod";
 import { defaultTools, describeError, errorResponse, streamChat } from "@/lib/claude";
+import { ChatBody, badRequest, guard } from "@/lib/guard";
 
 export const maxDuration = 300;
 
-const Body = z.object({
-  messages: z
-    .array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().min(1) }))
-    .min(1),
-});
+// Output cap for each model turn, so one request cannot run up a big bill. It
+// counts the model's thinking too. Raise it if replies get cut off.
+const CHAT_MAX_TOKENS = 2000;
 
 // Change this to shape how the assistant behaves in your demo.
 const SYSTEM =
   "You are the assistant inside a small demo app. Answer in plain text without Markdown. Keep answers short unless the user asks for detail.";
 
 export async function POST(request: Request) {
-  const body = Body.safeParse(await request.json().catch(() => null));
-  if (!body.success) {
-    return Response.json(
-      { error: "Send { messages: [{ role, content }] } with at least one message" },
-      { status: 400 },
-    );
-  }
+  const blocked = guard(request); // rate limit, then the optional passcode
+  if (blocked) return blocked;
+
+  const body = ChatBody.safeParse(await request.json().catch(() => null));
+  if (!body.success) return badRequest(body.error);
 
   const abort = new AbortController();
   request.signal.addEventListener("abort", () => abort.abort());
@@ -37,6 +35,7 @@ export async function POST(request: Request) {
     events = await streamChat(body.data.messages, {
       system: SYSTEM,
       tools: defaultTools,
+      maxTokens: CHAT_MAX_TOKENS,
       signal: abort.signal,
     });
   } catch (error) {

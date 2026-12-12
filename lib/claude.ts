@@ -50,6 +50,7 @@ export type ChatEvent =
   | { type: "text"; text: string }
   | ({ type: "tool" } & ToolCall)
   | { type: "retry"; drop: number } // remove the last `drop` characters of streamed text
+  | { type: "truncated" } // the reply hit maxTokens
   | { type: "refusal" };
 
 const DEFAULT_EFFORT: Effort = "medium";
@@ -170,6 +171,7 @@ async function* chatEvents(
     }
     const message = await stream.finalMessage();
     if (message.stop_reason === "refusal") yield { type: "refusal" };
+    if (message.stop_reason === "max_tokens") yield { type: "truncated" };
     return;
   }
 
@@ -205,8 +207,11 @@ async function* chatEvents(
           return;
         }
         const calls = toolUses(message);
+        if (message.stop_reason === "max_tokens") {
+          if (calls.length > 0) throw new TruncatedToolInput();
+          yield { type: "truncated" };
+        }
         if (calls.length === 0) continue;
-        if (message.stop_reason === "max_tokens") throw new TruncatedToolInput();
 
         // Runs the tools now. The runner reuses these results for the next turn.
         const response = await runner.generateToolResponse(options.signal);
@@ -280,7 +285,11 @@ export async function runWithTools(
 // ---------------------------------------------------------------------------
 // (c) extract: ask for JSON in the shape of a zod schema. The API is held to
 // the schema and the SDK validates the reply with zod before returning it.
+// Defaults to the fast model, low effort and a small output cap. For a hard
+// extraction pass { model: MODEL, effort: "medium", maxTokens: 16000 }.
 // ---------------------------------------------------------------------------
+
+const EXTRACT_MAX_TOKENS = 2000;
 
 export async function extract<T>(
   prompt: string,
@@ -288,14 +297,14 @@ export async function extract<T>(
   options: CallOptions = {},
 ): Promise<T> {
   const client = getClient(options);
-  const model = options.model ?? MODEL;
+  const model = options.model ?? FAST_MODEL;
   const message = await client.beta.messages.parse(
     {
       model,
-      max_tokens: options.maxTokens ?? 16000,
+      max_tokens: options.maxTokens ?? EXTRACT_MAX_TOKENS,
       system: options.system,
       output_config: {
-        effort: options.effort ?? DEFAULT_EFFORT,
+        effort: options.effort ?? "low",
         format: betaZodOutputFormat(schema),
       },
       messages: [{ role: "user", content: prompt }],

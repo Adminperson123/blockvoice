@@ -15,6 +15,10 @@ type Message = { id: number; role: "user" | "assistant"; parts: Part[] };
 
 type ServerEvent = ChatEvent | { type: "error"; message: string } | { type: "done" };
 
+// Must match PASSCODE_HEADER in lib/guard.ts.
+const PASSCODE_HEADER = "x-demo-passcode";
+const PASSCODE_KEY = "demo-passcode";
+
 const SUGGESTIONS = [
   "What time is it in Tokyo right now?",
   "Give me three app ideas I could build in two hours.",
@@ -60,6 +64,9 @@ export default function Home() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The passcode field shows only after the server asks for one (a 401).
+  const [passcode, setPasscode] = useState("");
+  const [askPasscode, setAskPasscode] = useState(false);
   const nextId = useRef(1);
   const abortRef = useRef<AbortController | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
@@ -68,10 +75,20 @@ export default function Home() {
     endRef.current?.scrollIntoView({ block: "end" });
   }, [messages, busy, error]);
 
+  useEffect(() => {
+    setPasscode(sessionStorage.getItem(PASSCODE_KEY) ?? "");
+  }, []);
+
+  function savePasscode(value: string) {
+    setPasscode(value);
+    sessionStorage.setItem(PASSCODE_KEY, value); // kept for this browser tab only
+  }
+
   function handle(event: ServerEvent) {
     if (event.type === "done") return;
     if (event.type === "error") return setError(event.message);
     if (event.type === "refusal") return setError("Claude declined to answer that. Try rephrasing it.");
+    if (event.type === "truncated") return setError("The reply hit the length limit. Ask for the rest.");
     setMessages((current) => {
       const last = current[current.length - 1];
       if (!last || last.role !== "assistant") return current;
@@ -96,15 +113,31 @@ export default function Home() {
     try {
       const response = await fetch("/api/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(passcode ? { [PASSCODE_HEADER]: passcode } : {}),
+        },
         body: JSON.stringify({
           messages: history
-            .map((message) => ({ role: message.role, content: plainText(message) }))
+            // The server takes at most 8,000 characters per message.
+            .map((message) => ({ role: message.role, content: plainText(message).slice(0, 8000) }))
             .filter((message) => message.content),
         }),
         signal: controller.signal,
       });
       if (!response.ok || !response.body) {
+        // Nothing was sent to Claude: take the message back out and return it to the box.
+        setMessages(messages);
+        setInput(content);
+        if (response.status === 401) {
+          setAskPasscode(true);
+          setError(
+            passcode
+              ? "That passcode is not right. Fix it below, then send again."
+              : "This demo needs a passcode. Enter it below, then send again.",
+          );
+          return;
+        }
         const data = await response.json().catch(() => null);
         throw new Error(data?.error ?? `The request failed (${response.status})`);
       }
@@ -142,7 +175,21 @@ export default function Home() {
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col px-4">
       <header className="border-b border-stone-200 py-5">
-        <h1 className="text-lg font-semibold tracking-tight">Build event starter</h1>
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-lg font-semibold tracking-tight">Build event starter</h1>
+          {messages.length > 0 && !busy ? (
+            <button
+              type="button"
+              onClick={() => {
+                setMessages([]);
+                setError(null);
+              }}
+              className="rounded-md px-2 py-1 text-sm font-medium text-stone-600 underline-offset-4 hover:text-stone-900 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
+            >
+              New chat
+            </button>
+          ) : null}
+        </div>
         <p className="mt-1 text-sm text-stone-600">
           Streaming chat with Claude and one example tool. Ask for the time to see the tool run.
         </p>
@@ -209,48 +256,66 @@ export default function Home() {
         <div ref={endRef} />
       </main>
 
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          send(input);
-        }}
-        className="sticky bottom-0 flex items-end gap-2 border-t border-stone-200 bg-stone-50 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
-      >
-        <label htmlFor="message" className="sr-only">
-          Message
-        </label>
-        <textarea
-          id="message"
-          rows={1}
-          value={input}
-          onChange={(event) => setInput(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-              event.preventDefault();
-              send(input);
-            }
+      <div className="sticky bottom-0 border-t border-stone-200 bg-stone-50 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        {askPasscode ? (
+          <div className="mb-3">
+            <label htmlFor="passcode" className="block text-sm font-medium text-stone-700">
+              Demo passcode
+            </label>
+            <input
+              id="passcode"
+              type="password"
+              autoComplete="off"
+              value={passcode}
+              onChange={(event) => savePasscode(event.target.value)}
+              className="mt-1 h-11 w-full rounded-lg border border-stone-300 bg-white px-3.5 text-base text-stone-900 focus:border-stone-900 focus:outline-none"
+            />
+          </div>
+        ) : null}
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            send(input);
           }}
-          placeholder="Ask something"
-          className="field-sizing-content max-h-40 min-h-11 flex-1 resize-none rounded-lg border border-stone-300 bg-white px-3.5 py-2.5 text-base leading-snug text-stone-900 placeholder:text-stone-400 focus:border-stone-900 focus:outline-none"
-        />
-        {busy ? (
-          <button
-            type="button"
-            onClick={() => abortRef.current?.abort()}
-            className="h-11 rounded-lg border border-stone-300 bg-white px-4 text-sm font-medium text-stone-900 transition-colors hover:border-stone-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
-          >
-            Stop
-          </button>
-        ) : (
-          <button
-            type="submit"
-            disabled={!input.trim()}
-            className="h-11 rounded-lg bg-stone-900 px-4 text-sm font-medium text-white transition-colors hover:bg-stone-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:bg-stone-300 disabled:text-stone-500"
-          >
-            Send
-          </button>
-        )}
-      </form>
+          className="flex items-end gap-2"
+        >
+          <label htmlFor="message" className="sr-only">
+            Message
+          </label>
+          <textarea
+            id="message"
+            rows={1}
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                send(input);
+              }
+            }}
+            maxLength={8000}
+            placeholder="Ask something"
+            className="field-sizing-content max-h-40 min-h-11 flex-1 resize-none rounded-lg border border-stone-300 bg-white px-3.5 py-2.5 text-base leading-snug text-stone-900 placeholder:text-stone-400 focus:border-stone-900 focus:outline-none"
+          />
+          {busy ? (
+            <button
+              type="button"
+              onClick={() => abortRef.current?.abort()}
+              className="h-11 rounded-lg border border-stone-300 bg-white px-4 text-sm font-medium text-stone-900 transition-colors hover:border-stone-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
+            >
+              Stop
+            </button>
+          ) : (
+            <button
+              type="submit"
+              disabled={!input.trim()}
+              className="h-11 rounded-lg bg-stone-900 px-4 text-sm font-medium text-white transition-colors hover:bg-stone-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:bg-stone-300 disabled:text-stone-500"
+            >
+              Send
+            </button>
+          )}
+        </form>
+      </div>
     </div>
   );
 }
