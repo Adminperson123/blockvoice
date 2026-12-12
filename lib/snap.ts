@@ -27,6 +27,20 @@ export const Snap = z
 
 type Failure = { error: string; status: number };
 
+// Model text goes into the public feed and the city email, so it is kept plain:
+// no links, email addresses, phone numbers or line breaks.
+export function plain(text: string, max = 400) {
+  return text
+    .replace(/\b(?:https?:\/\/|www\.)\S+/gi, " ")
+    .replace(/\S+@\S+/g, " ")
+    .replace(/\b[\w-]+\.(?:com|net|org|io|co|ly|me|info|biz|xyz|app|dev)\b\S*/gi, " ")
+    .replace(/\+?\d[\d\s().-]{7,}\d/g, " ")
+    .replace(/[^\p{L}\p{N} .,;:'"()&#%-]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, max);
+}
+
 // With no search key the photo is still classified, just without city pages.
 const noWeb = {
   search: async () => ({ results: [] }),
@@ -81,13 +95,14 @@ export async function snap(
     ? await locate({ address: input.address }).catch(() => null)
     : await locate({ lat: input.lat!, lng: input.lng! }).catch(() => null);
   // Not an address the map knows: read it as a description of the place.
-  let described = false;
+  // The place name still comes from the map, never from the model.
+  let described = "";
   if (!where && input.address && process.env.OPENAI_API_KEY) {
     const spot = await pinpoint(input.address, signal).catch(() => null);
     const near = spot && (await locate({ lat: spot.lat, lng: spot.lng }).catch(() => null));
     if (spot && near) {
-      where = { ...near, place: spot.search.slice(0, 200) };
-      described = true;
+      where = near;
+      described = plain(spot.search, 160);
     }
   }
   if (!where)
@@ -99,7 +114,8 @@ export async function snap(
     } satisfies Failure;
   const city = where.city ?? (where.cityName || "Unknown city");
   const found = await classify(city, input.image, input.address ?? "", signal);
-  if (described) found.description += " The place was described in words, so the map pin is approximate.";
+  found.description = plain(found.description);
+  if (described) found.description += " Place described as: " + described + ". The map pin is approximate.";
 
   const path = randomUUID() + ".jpg";
   const stored = await db()

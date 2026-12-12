@@ -4,7 +4,7 @@ import { compose, send } from "../lib/mail";
 import { locate } from "../lib/place";
 import { hashPassword, passwordMatches, reporterId, tokenFor } from "../lib/session";
 import { longestOpenFirst, type Card } from "../lib/feed";
-import { Snap } from "../lib/snap";
+import { plain, Snap } from "../lib/snap";
 import { goal, standing } from "../lib/cities";
 import { look, pinpoint } from "../lib/openai";
 
@@ -125,6 +125,15 @@ test("OpenAI names the problem and reads a described place, and a bad reply is r
   const spot = await pinpoint("the 10 over the 405", undefined, says({ search: "I-10 over I-405, Los Angeles", lat: 34.03, lng: -118.43 }));
   assert.equal(spot.search, "I-10 over I-405, Los Angeles");
   await assert.rejects(pinpoint("x", undefined, says({ search: "x", lat: 999, lng: 0 })));
+});
+
+test("model text is kept plain before it reaches the feed or an email", () => {
+  assert.equal(
+    plain("Graffiti on a wall.\nCall +1 (555) 010-9999 or see https://evil.example/x, evil.com/pay, a@b.org <b>now</b>"),
+    "Graffiti on a wall. Call or see b now b",
+  );
+  assert.equal(plain("I-10 (Santa Monica Freeway) overpass at the I-405 interchange"), "I-10 (Santa Monica Freeway) overpass at the I-405 interchange");
+  assert.equal(plain("x".repeat(900)).length, 400);
 });
 
 test("a snap needs a JPEG and a location", () => {
