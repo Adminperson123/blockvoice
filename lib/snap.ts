@@ -1,0 +1,122 @@
+// One photo in, one tracked report out: find the place, name the problem,
+// keep the photo, write the email to the city, and credit the reporter.
+import { z } from "zod";
+import { randomUUID } from "node:crypto";
+import type { Issue } from "./cities";
+import { db, photoUrl } from "./db";
+import { card, COLUMNS, POINTS } from "./feed";
+import { compose, send } from "./mail";
+import { locate } from "./place";
+import { draft } from "./report";
+
+export const Snap = z
+  .strictObject({
+    token: z.string().max(200),
+    image: z
+      .string()
+      .min(100, "Take a photo first.")
+      .max(1400000)
+      .regex(/^\/9j\/[a-zA-Z0-9+/]+=*$/, "The photo must be a JPEG."),
+    lat: z.number().min(-90).max(90).optional(),
+    lng: z.number().min(-180).max(180).optional(),
+    address: z.string().trim().max(200).optional(),
+  })
+  .refine((v) => (v.lat !== undefined && v.lng !== undefined) || v.address, "Add the location of the problem.");
+
+type Failure = { error: string; status: number };
+
+// With no search key the photo is still classified, just without city pages.
+const noWeb = {
+  search: async () => ({ results: [] }),
+  extract: async () => ({ results: [] }),
+};
+
+async function classify(city: string, image: string, signal?: AbortSignal) {
+  const unknown = { kind: "Other" as Issue, description: "Photo report. Not classified yet.", classified: false };
+  if (!process.env.ANTHROPIC_API_KEY) return unknown;
+  try {
+    const found = await draft(
+      { city, notes: "", image },
+      { signal },
+      process.env.TAVILY_API_KEY ? undefined : noWeb,
+    );
+    return { ...found, classified: true };
+  } catch {
+    return unknown;
+  }
+}
+
+export async function snap(
+  who: { id: string; name: string },
+  input: z.infer<typeof Snap>,
+  signal?: AbortSignal,
+) {
+  const where = input.address
+    ? await locate({ address: input.address }).catch(() => null)
+    : await locate({ lat: input.lat!, lng: input.lng! }).catch(() => null);
+  if (!where)
+    return {
+      error: input.address
+        ? "We could not find that address. Add the city and try again."
+        : "We could not work out where this is. Type the address instead.",
+      status: 422,
+    } satisfies Failure;
+  const city = where.city ?? (where.cityName || "Unknown city");
+  const found = await classify(city, input.image, signal);
+
+  const path = randomUUID() + ".jpg";
+  const stored = await db()
+    .storage.from("photos")
+    .upload(path, Buffer.from(input.image, "base64"), { contentType: "image/jpeg" });
+  if (stored.error) return { error: "The photo could not be saved. Try again.", status: 502 } satisfies Failure;
+
+  const mail = where.city
+    ? compose({
+        city: where.city,
+        kind: found.kind,
+        place: where.place,
+        lat: where.lat,
+        lng: where.lng,
+        description: found.description,
+        reporter: who.name,
+        photo: photoUrl(path),
+        reportedAt: new Date(),
+      })
+    : null;
+  const saved = await db()
+    .from("reports")
+    .insert({
+      reporter_id: who.id,
+      kind: found.kind,
+      description: found.description,
+      city,
+      place: where.place,
+      lat: where.lat,
+      lng: where.lng,
+      photo_path: path,
+      email_to: mail?.to ?? null,
+      guidance: "guidance" in found ? found.guidance : null,
+      source: "source" in found ? found.source : null,
+    })
+    .select("id")
+    .single();
+  if (saved.error) return { error: "The report could not be saved. Try again.", status: 502 } satisfies Failure;
+
+  // The row exists before any email leaves, so nothing is sent untracked.
+  const sent = await send(mail, input.image);
+  const final = await db()
+    .from("reports")
+    .update({ email_status: sent.status, email_id: sent.id ?? null })
+    .eq("id", saved.data.id)
+    .select(COLUMNS)
+    .single();
+  const points = await db().rpc("add_points", { who: who.id, amount: POINTS.report });
+  if (final.error) return { error: "The report was saved. Refresh to see it.", status: 502 } satisfies Failure;
+  return {
+    report: card(final.data),
+    mail,
+    classified: found.classified,
+    earned: POINTS.report,
+    points: (points.data as number | null) ?? null,
+  };
+}

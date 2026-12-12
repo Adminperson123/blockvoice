@@ -2,24 +2,30 @@
 
 ## 60-second demo
 
-Before recording, create a resident profile in the browser you will use. Have a non-sensitive photo ready. Use the actual location and city. Rehearse once with the sponsor keys configured. Stop before submitting anything to the city.
+Before recording, sign up as a reporter on the phone you will use and allow location. Stand at a real problem, or have one photo ready and type its address. Rehearse once with the Claude and Tavily keys set.
 
-### 0–12 seconds · Open My reports and choose Report an issue.
+### 0–12 seconds · Open the feed. Point at the oldest open report.
 
-You walk around the same pothole every morning. You know exactly where it is. Why should you also have to know which city department handles it? We built BlockVoice to give residents a voice on their own block.
+You walk around the same pothole every morning. You know exactly where it is. Why should you also have to know which city office handles it, and why does nobody know how long it has been there? BlockVoice gives residents a voice on their own block.
 
-### 12–30 seconds · Add the photo and location. Choose Draft with Claude and Tavily.
+### 12–30 seconds · Tap Take a photo. Take one picture. Do nothing else.
 
-I can take a photo, confirm the city and enter the nearest intersection. Claude looks at the picture and drafts a short service request. Tavily looks up reporting instructions on the city’s own website.
+One photo is the whole report. The phone adds the location. Claude looks at the picture and names the problem. Tavily reads the city's own website for how that city wants it reported.
 
-### 30–45 seconds · Review the draft and save it.
+### 30–45 seconds · Show the result: the problem, the street address, the email to the city.
 
-I can correct the description before anyone at City Hall sees it. My report and photo stay encrypted in this browser. I can also prepare a report manually.
+BlockVoice wrote the email to the city's 311 desk, with the address, a map link and the photo. The address it sends to comes from a fixed list of inboxes the cities publish themselves. Nothing in a photo can change where it goes.
 
-### 45–60 seconds · Copy the report and open the city page.
+### 45–60 seconds · Scroll the public feed. Tap Still there on an old report.
 
-Here’s where I finish filing with the city. Once I get a reference number, I can save it alongside my original photo. Now I have something concrete to follow up on.
+Every report is public: the photo, the place, how long it has been open and when a reporter last checked it. The longest open sits at the top. Reporters earn points for each report and each check, and a sponsor can turn those points into rewards.
 
 ## Submission description
 
-BlockVoice helps Orange County residents turn photos of neighborhood problems into service requests. Claude drafts a description and Tavily searches official city pages for reporting guidance. Residents review the draft, finish filing through the city’s own portal and keep a private record for follow-up.
+BlockVoice lets a resident report a street problem with one photo. Claude names the problem from the picture, Tavily finds the city's own reporting instructions, and the app writes the email to the city's 311 desk and files the photo and location in a shared public database. The public feed shows every report, how long it has been open and when a volunteer reporter last checked it, with the longest open first, and reporters earn points for reporting and checking.
+
+## What is true today
+
+- Los Angeles is the only city here with a published email desk (311@lacity.org). Reports in other cities are tracked in the feed and link to the city's own form.
+- Emails to the city stay off until `CITY_EMAIL_LIVE=1` is set. Until then each email is written and shown, and goes to the test inbox when one is set.
+- No sponsor has signed on. Points have no cash value.

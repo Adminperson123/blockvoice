@@ -1,6 +1,11 @@
-export const cities = ["Irvine", "Santa Ana", "Anaheim"] as const;
+export const cities = ["Los Angeles", "Irvine", "Santa Ana", "Anaheim"] as const;
 export type City = (typeof cities)[number];
 export const desks = {
+  "Los Angeles": {
+    domain: "lacity.gov",
+    name: "MyLA311",
+    url: "https://lacity.gov/myla311",
+  },
   Irvine: {
     domain: "cityofirvine.gov",
     name: "Irvine service requests",
@@ -15,6 +20,13 @@ export const desks = {
     domain: "anaheim.net",
     name: "Anaheim Anytime",
     url: "https://www.anaheim.net/2128/Anaheim-Anytime",
+  },
+};
+// Email desks a city publishes itself. A city without one is never emailed.
+export const inboxes: Partial<Record<City, { email: string; source: string }>> = {
+  "Los Angeles": {
+    email: "311@lacity.org",
+    source: "https://lacity.gov/myla311/myla311-frequently-asked-questions",
   },
 };
 export const kinds = [

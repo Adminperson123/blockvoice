@@ -1,27 +1,12 @@
 "use client";
-import { useEffect, useState, useRef, type FormEvent } from "react";
-import {
-  destination,
-  cities,
-  kinds,
-  reportText,
-  type Report,
-  type City,
-  type Issue,
-} from "@/lib/cities";
-import { unlock, save, type Resident } from "@/lib/resident";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { cities, destination, type City, type Issue } from "@/lib/cities";
+import type { Card } from "@/lib/feed";
 
-function empty(): Report {
-  return {
-    city: "Irvine",
-    kind: "Other",
-    description: "",
-    location: "",
-    image: "",
-    id: "",
-    reference: "",
-  };
-}
+type Me = { token: string; name: string; points: number };
+type Sent = { report: Card; mail: { to: string; subject: string; text: string } | null; classified: boolean; earned: number };
+const KEY = "blockvoice.reporter";
+
 async function photo(file: File) {
   if (file.size > 20000000) throw Error();
   const bitmap = await createImageBitmap(file);
@@ -35,183 +20,220 @@ async function photo(file: File) {
   if (data.length > 1400000) throw Error();
   return data;
 }
+function position() {
+  return new Promise<{ lat: number; lng: number } | null>((done) => {
+    if (!navigator.geolocation) return done(null);
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => done({ lat: coords.latitude, lng: coords.longitude }),
+      () => done(null),
+      { timeout: 9000, enableHighAccuracy: true, maximumAge: 60000 },
+    );
+  });
+}
+function span(from: string, to: number) {
+  const hours = Math.max(0, (to - Date.parse(from)) / 3600000);
+  if (hours < 1) return "less than an hour";
+  if (hours < 24) return Math.floor(hours) + (hours < 2 ? " hour" : " hours");
+  const days = Math.floor(hours / 24);
+  return days + (days === 1 ? " day" : " days");
+}
+const day = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+function emailLine(c: Card) {
+  if (!c.emailTo) return "This city publishes no email desk, so no email was sent.";
+  if (c.emailStatus === "sent") return "Emailed to " + c.emailTo + ".";
+  if (c.emailStatus === "sent to test inbox")
+    return "Email to " + c.emailTo + " written and sent to the test inbox. City sending is off.";
+  if (c.emailStatus === "send failed") return "Email to " + c.emailTo + " failed to send.";
+  return "Email to " + c.emailTo + " written, not sent yet. City sending is off.";
+}
+
 export default function Home() {
-  const [user, setUser] = useState<Resident>();
-  const [screen, show] = useState<
-    "home" | "edit" | "review" | "saved" | "login" | "create"
-  >("home");
-  const [r, set] = useState(empty);
+  const [me, setMe] = useState<Me>();
+  const [screen, show] = useState<"feed" | "login" | "create">("feed");
+  const [reports, setReports] = useState<Card[]>();
+  const [top, setTop] = useState<{ name: string; points: number }[]>([]);
+  const [now, setNow] = useState(0);
+  const [sent, setSent] = useState<Sent>();
+  const [held, hold] = useState("");
+  const [typing, type] = useState(false);
+  const [address, setAddress] = useState("");
   const [error, notice] = useState("");
   const [busy, status] = useState("");
-  const [locked, lock] = useState(false);
-  const [copied, copy] = useState(false);
-  const location = useRef(0);
-  const desk = destination(r.city, r.kind);
-  const routing = desk.source && (
-    <aside>
-      {desk.instructions}{" "}
-      <a href={desk.source} target="_blank" rel="noreferrer">City instructions ↗</a>
-      {desk.phone && <a className="action" href={"tel:+1"+desk.phone.replaceAll("-","")}>
-        Call {desk.office} at {desk.phone}
-      </a>}
-    </aside>
-  );
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch("/api/feed");
+      const data = await res.json();
+      if (!res.ok) throw Error(data.error);
+      setReports(data.reports);
+      setTop(data.reporters);
+      setNow(Date.now());
+    } catch (err) {
+      setReports((old) => old ?? []);
+      notice(err instanceof Error && err.message ? err.message : "The feed did not load.");
+    }
+  }, []);
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(KEY);
+      if (saved) setMe(JSON.parse(saved));
+    } catch {
+      /* Private mode: the reporter signs in again. */
+    }
+    void load();
+  }, [load]);
+  // Scroll to the top only after the new screen has been drawn.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [screen, sent]);
+
+  function remember(next?: Me) {
+    setMe(next);
+    try {
+      if (next) localStorage.setItem(KEY, JSON.stringify(next));
+      else localStorage.removeItem(KEY);
+    } catch {
+      /* Private mode. */
+    }
+  }
   function go(next: typeof screen) {
-    location.current++;
     // iPhone: close the keyboard before the focused field is removed.
     (document.activeElement as HTMLElement | null)?.blur();
     show(next);
     notice("");
-    copy(false);
   }
-  // Scroll to the top only after the new screen has been drawn.
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [screen]);
+  async function post(path: string, body: object) {
+    const res = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401 && path !== "/api/reporters") remember();
+    if (!res.ok) throw Error(data.error || "That did not work. Try again.");
+    return data;
+  }
   async function login(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
-    status("Unlocking your profile…");
-    try {
-      setUser(
-        await unlock(
-          String(form.get("name")),
-          String(form.get("password")),
-          screen === "create",
-        ),
-      );
-      go("home");
-    } catch (err) {
-      notice(
-        err instanceof Error ? err.message : "Enable storage in this browser.",
-      );
-    } finally {
-      status("");
-    }
-  }
-  async function prepare(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const code = String(new FormData(e.currentTarget).get("code") || "");
-    status(
-      "Claude is reviewing the issue and Tavily is looking up city guidance.",
-    );
+    status("Signing you in…");
     notice("");
     try {
-      const res = await fetch("/api/report", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-demo-passcode": code,
-        },
-        body: JSON.stringify({
-          kind: r.kind,
-          city: r.city,
-          notes: r.description,
-          image: r.image.split(",")[1] || "",
+      remember(
+        await post("/api/reporters", {
+          name: String(form.get("name")),
+          password: String(form.get("password")),
+          create: screen === "create",
         }),
-      });
-      if (res.status === 401) lock(true);
-      const data = await res.json();
-      if (!res.ok) {
-        notice(data.error);
-        return;
-      }
-      set({ ...r, ...data });
-      go("review");
-    } catch {
-      notice("The connection failed. You can continue manually.");
+      );
+      go("feed");
+    } catch (err) {
+      notice((err as Error).message);
     } finally {
       status("");
     }
   }
-  async function persist(e: FormEvent) {
-    e.preventDefault();
-    if (!user) return;
-    if (!r.location.trim() || !r.description.trim()) {
-      notice("Include the location and a description.");
-      return;
-    }
-    status("Saving…");
-    const item = { ...r, id: r.id || crypto.randomUUID() };
+  async function send(image: string, where: { lat: number; lng: number } | { address: string }) {
+    if (!me) return;
+    status("Sending. Working out what this is and writing to the city…");
+    notice("");
     try {
-      setUser(
-        await save(user, [
-          item,
-          ...user.reports.filter((x) => x.id !== item.id),
-        ]),
-      );
-      set(item);
-      go("saved");
-      notice(
-        item.reference
-          ? "Your reference was saved on this device."
-          : "Your draft is saved. Finish on the linked site.",
-      );
-    } catch {
-      notice("Unable to save. Check your browser storage.");
+      const data = await post("/api/snap", { token: me.token, image: image.split(",")[1], ...where });
+      remember({ ...me, points: data.points ?? me.points + data.earned });
+      setSent(data);
+      hold("");
+      type(false);
+      setAddress("");
+      void load();
+    } catch (err) {
+      hold(image);
+      type(true);
+      notice((err as Error).message);
     } finally {
       status("");
     }
   }
-  const edit = screen === "edit";
-  const review = screen === "review";
-  const create = screen === "create";
-  function locate() {
-    const n = ++location.current;
-    if (!navigator.geolocation) {
-      notice("Enter the nearest address instead.");
-      return;
+  async function snapped(file: File) {
+    status("Reading the photo and your location…");
+    notice("");
+    setSent(undefined);
+    try {
+      const [image, here] = await Promise.all([photo(file), address.trim() ? null : position()]);
+      if (address.trim()) return await send(image, { address: address.trim() });
+      if (here) return await send(image, here);
+      hold(image);
+      type(true);
+      status("");
+      notice("Your phone did not share a location. Type the address and send.");
+    } catch {
+      status("");
+      notice("That photo could not be read. Try another.");
     }
-    notice("Finding your location…");
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        if (location.current !== n) return;
-        set((old) => ({
-          ...old,
-          location:
-            coords.latitude.toFixed(6) + ", " + coords.longitude.toFixed(6),
-        }));
-        notice("Check the coordinates before continuing.");
-      },
-      () => {
-        if (location.current === n)
-          notice("Enter the nearest address or intersection instead.");
-      },
-      { timeout: 9000, enableHighAccuracy: true },
+  }
+  async function checked(c: Card, stillThere: boolean) {
+    if (!me) return go("create");
+    status("Saving your check…");
+    notice("");
+    try {
+      const data = await post("/api/check", { token: me.token, id: c.id, stillThere });
+      if (data.points !== null) remember({ ...me, points: data.points });
+      await load();
+    } catch (err) {
+      notice((err as Error).message);
+    } finally {
+      status("");
+    }
+  }
+
+  const create = screen === "create";
+  const open = reports?.filter((c) => c.status === "open") ?? [];
+  function item(c: Card, mine = false) {
+    const desk = cities.includes(c.city as City) ? destination(c.city as City, c.kind as Issue) : null;
+    return (
+      <article key={c.id}>
+        <img className="preview shot" src={c.photo} alt={c.kind + " at " + c.place} loading="lazy" />
+        <span className={c.status === "open" ? "badge late" : "badge"}>
+          {c.status === "open"
+            ? "Open " + span(c.reportedAt, now)
+            : "Fixed after " + span(c.reportedAt, Date.parse(c.fixedAt ?? c.lastCheckedAt))}
+        </span>
+        <h3>
+          {c.kind} · {c.city}
+        </h3>
+        <p>
+          <a href={"https://www.google.com/maps?q=" + c.lat + "," + c.lng} target="_blank" rel="noreferrer">
+            {c.place} ↗
+          </a>
+        </p>
+        <p>{c.description}</p>
+        <small>
+          Reported {day(c.reportedAt)} by {c.reporter}.{" "}
+          {c.checkedBy
+            ? "Last checked " + span(c.lastCheckedAt, now) + " ago by " + c.checkedBy + "."
+            : "No reporter has checked it since."}
+        </small>
+        <small>
+          {emailLine(c)}{" "}
+          {!c.emailTo && desk && (
+            <a href={desk.url} target="_blank" rel="noreferrer">
+              {desk.name} ↗
+            </a>
+          )}
+        </small>
+        {!mine && (
+          <div className="fields pair">
+            <button className="outline" disabled={!!busy} onClick={() => checked(c, true)}>
+              Still there
+            </button>
+            <button className="outline" disabled={!!busy} onClick={() => checked(c, false)}>
+              {c.status === "open" ? "It is fixed" : "Confirm fixed"}
+            </button>
+          </div>
+        )}
+      </article>
     );
   }
-  const category = (
-    <label>
-      Issue type
-      <select
-        value={r.kind}
-        onChange={(e) => set({ ...r, kind: e.target.value as Issue })}
-      >
-        {kinds.map((k) => (
-          <option key={k}>{k}</option>
-        ))}
-      </select>
-    </label>
-  );
-  const details = (
-    <label>
-      {edit ? "What did you notice?" : "Description"}
-      <textarea
-        required={review || !r.image}
-        maxLength={edit ? 700 : 1000}
-        value={r.description}
-        placeholder="A pothole is blocking the bike lane."
-        onChange={(e) => set({ ...r, description: e.target.value })}
-      />
-    </label>
-  );
-  const preview = r.image && (
-    <img
-      className="preview"
-      src={r.image}
-      alt="Photo attached to this report"
-    />
-  );
   return (
     <main>
       <header>
@@ -228,60 +250,31 @@ export default function Home() {
           </svg>
           BlockVoice
         </strong>
-        {user ? (
-          <button
-            className="link"
-            disabled={!!busy}
-            onClick={() => {
-              setUser(undefined);
-              set(empty());
-              lock(false);
-              go("home");
-            }}
-          >
-            Sign out
-          </button>
+        {me ? (
+          <span>
+            {me.name} · {me.points} points{" "}
+            <button className="link" disabled={!!busy} onClick={() => remember()}>
+              Sign out
+            </button>
+          </span>
         ) : (
-          <span>Orange County, CA</span>
+          <span>Los Angeles and Orange County</span>
         )}
       </header>
       <div className="notes" aria-live="polite">
         {busy && <aside role="status">{busy}</aside>}
         {error && <p role="alert">{error}</p>}
       </div>
-      {!user && screen === "home" && (
+      {screen !== "feed" && (
         <>
-          <h1>Give your block a voice.</h1>
-          <p>
-            Spot a pothole, graffiti or a broken sidewalk? Take a photo and turn
-            it into a report for your city.
-          </p>
-          <article>
-            <button onClick={() => go("create")}>
-              Create a resident profile
-            </button>
-            <button className="outline" onClick={() => go("login")}>
-              Sign in
-            </button>
-            <small>
-              Reports stay encrypted in this browser. This independent portal
-              serves Irvine, Santa Ana and Anaheim.
-            </small>
-          </article>
-        </>
-      )}
-      {!user && screen !== "home" && (
-        <>
-          <h1>{create ? "Create your profile." : "Welcome back."}</h1>
+          <button className="link" disabled={!!busy} onClick={() => go("feed")}>
+            ← Public feed
+          </button>
+          <h1>{create ? "Become a reporter." : "Welcome back."}</h1>
           <form onSubmit={login}>
             <label>
-              Username
-              <input
-                required
-                name="name"
-                maxLength={40}
-                autoComplete="username"
-              />
+              Reporter name
+              <input required name="name" minLength={2} maxLength={40} autoComplete="username" />
             </label>
             <label>
               Password
@@ -290,284 +283,133 @@ export default function Home() {
                 name="password"
                 type="password"
                 minLength={8}
+                maxLength={100}
                 placeholder="At least eight characters"
                 autoComplete={create ? "new-password" : "current-password"}
               />
             </label>
-            <p>
-              This login works only in this browser. Clearing its data or losing
-              your password means losing access to your saved reports.
-            </p>
-            <button disabled={!!busy}>
-              {create ? "Create profile" : "Sign in"}
-            </button>
+            <p>Your reporter name is public. It shows on every report and check you make.</p>
+            <button disabled={!!busy}>{create ? "Start reporting" : "Sign in"}</button>
             <button
               disabled={!!busy}
               type="button"
               className="link"
               onClick={() => go(create ? "login" : "create")}
             >
-              {create ? "Sign in instead" : "Create a profile"}
+              {create ? "Sign in instead" : "Become a reporter"}
             </button>
           </form>
         </>
       )}
-      {user && screen === "home" && (
+      {screen === "feed" && (
         <>
-          <h1>My reports</h1>
-          <button
-            onClick={() => {
-              set(empty());
-              go("edit");
-            }}
-          >
-            Report an issue →
-          </button>
-          {!user.reports.length && (
-            <p>Your first saved report will appear here.</p>
-          )}
-          {user.reports.map((item) => (
-            <button
-              className="row"
-              key={item.id}
-              onClick={() => {
-                set(item);
-                go("saved");
-              }}
-            >
-              {item.image && (
-                <img alt="" width="68" height="68" src={item.image} />
-              )}
-              <span>
-                {item.kind} · {item.city}
-                <small>{item.location}</small>
-                <small>
-                  {item.reference
-                    ? "Reference entered · " + item.reference
-                    : "Draft · City submission pending"}
-                </small>
-              </span>
-            </button>
-          ))}
-        </>
-      )}
-      {user && screen !== "home" && (
-        <button className="link" disabled={!!busy} onClick={() => go("home")}>
-          ← My reports
-        </button>
-      )}
-      {user && (edit || review) && (
-        <>
-          <h1>{edit ? "What needs fixing?" : "Review your report."}</h1>
-          <form onSubmit={edit ? prepare : persist}>
-            <fieldset disabled={!!busy}>
-              {!edit && preview}
-              {edit ? (
-                <>
-                  <label className="photo">
-                    {r.image ? "Change photo" : "Take or upload a photo"}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={async (e) => {
-                        const f = e.target.files?.[0];
-                        if (!f) return;
-                        e.target.value = "";
-                        status("Preparing photo…");
-                        notice("");
-                        try {
-                          set({ ...r, image: await photo(f) });
-                        } catch {
-                          notice("Choose a smaller JPEG or PNG.");
-                        } finally {
-                          status("");
-                        }
-                      }}
-                    />
-                  </label>
-                  {preview}
-                  {r.image && (
-                    <button
-                      type="button"
-                      className="link"
-                      onClick={() => set({ ...r, image: "" })}
-                    >
-                      Remove photo
-                    </button>
-                  )}
-                  <div className="fields">
-                    <label>
-                      City
-                      <select
-                        value={r.city}
-                        onChange={(e) =>
-                          set({ ...r, city: e.target.value as City })
-                        }
-                      >
-                        {cities.map((c) => (
-                          <option key={c}>{c}</option>
-                        ))}
-                      </select>
-                    </label>
-                    {category}
-                  </div>
-                </>
-              ) : (
-                <>
-                  <h3>{desk.name}</h3>
-                  {routing}
-                  {category}
-                </>
-              )}
-              <label>
-                Address or intersection
+          <h1>Snap it. The city hears it.</h1>
+          <p>
+            Take one photo of a pothole, graffiti or dumping. BlockVoice names the problem, finds the
+            address, writes the email to the city and tracks it here until it is fixed.
+          </p>
+          {me ? (
+            <>
+              <label className="snap">
+                {busy ? "Working…" : "Take a photo"}
                 <input
-                  required
-                  maxLength={180}
-                  value={r.location}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  disabled={!!busy}
                   onChange={(e) => {
-                    location.current++;
-                    set({ ...r, location: e.target.value });
+                    const f = e.target.files?.[0];
+                    e.target.value = "";
+                    if (f) void snapped(f);
                   }}
-                  placeholder="Street and nearest cross street"
                 />
               </label>
-              {edit && (
-                <button type="button" className="link" onClick={locate}>
-                  Use my current location
+              {typing ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (held) void send(held, { address: address.trim() });
+                  }}
+                >
+                  {held && <img className="preview shot" src={held} alt="Your photo" />}
+                  <label>
+                    Where is the problem?
+                    <input
+                      required
+                      maxLength={200}
+                      value={address}
+                      onChange={(e) => setAddress(e.target.value)}
+                      placeholder="Street address and city"
+                    />
+                  </label>
+                  {held ? (
+                    <button disabled={!!busy}>Send report</button>
+                  ) : (
+                    <small>Now take the photo. It will be filed at this address.</small>
+                  )}
+                </form>
+              ) : (
+                <button className="link" onClick={() => type(true)}>
+                  Not standing at the problem? Type its address
                 </button>
               )}
-              {details}
-              {edit ? (
-                <>
-                  <small>
-                    Keep faces and plates out of the photo. AI drafting sends
-                    your photo and notes to Claude. Tavily receives the city and
-                    issue type.
-                  </small>
-                  {locked && (
-                    <label>
-                      Demo passcode
-                      <input name="code" type="password" required />
-                    </label>
-                  )}
-                  <button>Draft with Claude and Tavily</button>
-                  <button
-                    type="button"
-                    className="outline"
-                    onClick={() => go("review")}
-                  >
-                    Continue manually
-                  </button>
-                </>
-              ) : (
-                <>
-                  {r.source && (
-                    <aside>
-                      {r.guidance}{" "}
-                      <a href={r.source} target="_blank" rel="noreferrer">
-                        City guidance ↗
-                      </a>
-                    </aside>
-                  )}
-                  <button>Save and see where to report</button>
-                  <button
-                    type="button"
-                    className="link"
-                    onClick={() => {
-                      set({ ...r, source: undefined, guidance: undefined });
-                      go("edit");
-                    }}
-                  >
-                    Edit photo or city
-                  </button>
-                </>
-              )}
-            </fieldset>
-          </form>
-        </>
-      )}
-      {user && screen === "saved" && (
-        <>
-          <h1>
-            {r.kind} in {r.city}
-          </h1>
-          <article>
-            {preview}
-            <p className="text">{reportText(r)}</p>
-            {routing}
-            {r.source && (
-              <p>
-                {r.guidance}{" "}
-                <a href={r.source} target="_blank" rel="noreferrer">
-                  City guidance ↗
-                </a>
-              </p>
-            )}
-            {!r.reference && (
-              <p>
-                Use the report details on the linked form
-                {r.image ? ", attach the photo if supported," : ""} and submit it there.
-                Saving here does not notify the city.
-              </p>
-            )}
-            <button
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(reportText(r));
-                  copy(true);
-                } catch {
-                  notice("Select and copy the report text above.");
-                }
-              }}
-            >
-              {copied ? "Report copied." : "Copy report"}
-            </button>
-            {r.image && (
-              <a className="action" download="issue.jpg" href={r.image}>
-                Download photo
-              </a>
-            )}
-            <a
-              className="action"
-              target="_blank"
-              rel="noreferrer"
-              onClick={() => {
-                if (!copied && navigator.clipboard) {
-                  void navigator.clipboard.writeText(reportText(r)).then(()=>copy(true)).catch(()=>notice("Use Copy report before opening the form."));
-                }
-              }}
-              href={desk.url}
-            >
-              {copied ? "Open" : "Copy report and open"} {desk.name} ↗
-            </a>
-            {!r.reference && (
-              <button className="link" onClick={() => go("review")}>
-                Edit report
+            </>
+          ) : (
+            <article>
+              <button onClick={() => go("create")}>Become a reporter</button>
+              <button className="outline" onClick={() => go("login")}>
+                Sign in
               </button>
-            )}
-          </article>
-          <form onSubmit={persist}>
-            <label>
-              City reference number
-              <input
-                required
-                pattern={".*\\S.*"}
-                maxLength={80}
-                defaultValue={r.reference}
-                onChange={(e) =>
-                  set({ ...r, reference: e.target.value.trim() })
-                }
-              />
-            </label>
-            <small>
-              Enter the number the city gave you. The portal cannot verify it.
-            </small>
-            <button disabled={!!busy}>Save reference</button>
-          </form>
+              <small>Reporters earn 10 points for each report and 2 for each check on an open one.</small>
+            </article>
+          )}
+          {sent && (
+            <>
+              <h2>Done. You earned {sent.earned} points.</h2>
+              {item(sent.report, true)}
+              {!sent.classified && (
+                <aside>The photo was saved, but the AI review is not switched on, so it is filed as Other.</aside>
+              )}
+              {sent.mail && (
+                <article>
+                  <h3>{sent.mail.subject}</h3>
+                  <small>To {sent.mail.to}</small>
+                  <p className="text">{sent.mail.text}</p>
+                </article>
+              )}
+            </>
+          )}
+          <div className="bar">
+            <h2>Longest open</h2>
+            <span>{reports ? open.length + " open of " + reports.length : "Loading…"}</span>
+          </div>
+          {reports && !reports.length && <p>No reports yet. The first photo starts the feed.</p>}
+          {reports?.map((c) => item(c))}
+          <h2>Top reporters</h2>
+          {top.length ? (
+            <ol>
+              {top.map((r) => (
+                <li key={r.name}>
+                  {r.name} · {r.points} points
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p>No reporters yet.</p>
+          )}
+          <aside>
+            <h3>Sponsor rewards</h3>
+            <p>
+              Points are built to be redeemed with a sponsoring local business. No sponsor has signed on
+              yet, so points have no cash value today.
+            </p>
+          </aside>
         </>
       )}
-      <footer>For non-emergency issues only. Call 911 in an emergency.</footer>
+      <footer>
+        For non-emergency issues only. Call 911 in an emergency. BlockVoice is an independent tool, not a
+        city service.
+      </footer>
     </main>
   );
 }

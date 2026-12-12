@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { tavily } from "@tavily/core";
-import { cities, desks, kinds } from "./cities";
+import { cities, desks, kinds, type City, type Issue } from "./cities";
 import { extract, runWithTools, type CallOptions } from "./claude";
 
 export const Input = z
@@ -31,16 +31,18 @@ type Web = {
     o: { format: "text" },
   ): Promise<{ results: { url: string; rawContent: string }[] }>;
 };
+// A snapped photo has no category yet, and may be in a city with no desk here.
+type DraftInput = { city: string; kind?: Issue; notes: string; image: string };
 export async function draft(
-  input: z.infer<typeof Input>,
+  input: DraftInput,
   options: Pick<CallOptions, "signal" | "fetch"> = {},
   web: Web = tavily({ apiKey: process.env.TAVILY_API_KEY }),
 ) {
   const { city, notes, kind, image } = input;
-  const desk = desks[city];
+  const desk = cities.includes(city as City) ? desks[city as City] : undefined;
   let searched = false,
     read = false;
-  let links = [desk.url];
+  let links = desk ? [desk.url] : [];
   const sources: { url: string; text: string }[] = [];
   const tools = [
     betaZodTool({
@@ -48,7 +50,10 @@ export async function draft(
       description: "Find city reporting instructions by issue category.",
       inputSchema: z.object({ category: z.enum(kinds) }),
       run: async ({ category }) => {
-        if (searched) return JSON.stringify(links);
+        if (searched || !desk) {
+          searched = true;
+          return JSON.stringify(links);
+        }
         searched = true;
         try {
           const { results } = await web.search(
@@ -87,6 +92,7 @@ export async function draft(
         if (!searched) return "Search first.";
         if (read) return "Already read.";
         read = true;
+        if (!links.length) return "Finish with your observation.";
         try {
           const { results } = await web.extract(links, { format: "text" });
           for (const item of results)

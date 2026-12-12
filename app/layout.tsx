@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "BlockVoice",
-  description: "Prepare a neighborhood service request for your city.",
+  description: "Snap a photo of a street problem. It is sent to the city and tracked in public until it is fixed.",
 };
 
 export const viewport: Viewport = {

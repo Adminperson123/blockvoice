@@ -62,6 +62,30 @@ export function badRequest(error: z.ZodError): Response {
   return Response.json({ error: error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
 }
 
+/** The JSON body, or null when it is larger than max bytes or not JSON. */
+export async function jsonBody(request: Request, max: number): Promise<unknown> {
+  if (Number(request.headers.get("content-length")) > max) return null;
+  const reader = request.body?.getReader();
+  const decoder = new TextDecoder();
+  let size = 0;
+  let raw = "";
+  while (reader) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > max) {
+      await reader.cancel();
+      return null;
+    }
+    raw += decoder.decode(value, { stream: true });
+  }
+  try {
+    return JSON.parse(raw + decoder.decode());
+  } catch {
+    return null;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Rate limit: 20 requests per minute per IP, counted in memory. Each server
 // instance keeps its own count and forgets it on restart, so on Vercel the
