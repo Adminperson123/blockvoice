@@ -1,21 +1,25 @@
-# Open Sign | 60-second pitch
+# BlockVoice | City Hall Decoded
 
-Before going on stage, run **Taco truck in Santa Ana** at [Open Sign](https://build-event-starter.vercel.app). Keep that completed result open in a second tab. In the first tab, use **Change business or city** after a successful run so the passcode stays in memory.
+## 60-second demo
 
-## 0–10 seconds · Select the taco truck example and click Build my checklist.
+Before recording, create a resident profile in the browser you will use. Have a non-sensitive photo ready. Use the actual location and city. Rehearse once with the sponsor keys configured. Stop before submitting anything to the city.
 
-You’ve got a truck, a great salsa recipe and a spot in Santa Ana. Can you sell tacos there tomorrow? Who would you even call?
+### 0–12 seconds · Open My reports and choose Report an issue.
 
-## 10–25 seconds · Point to the searches as they appear.
+You walk around the same pothole every morning. You know exactly where it is. Why should you also have to know which city department handles it? We built BlockVoice to give residents a voice on their own block.
 
-Open Sign starts with just your business and your city. Claude decides which offices to check. Tavily searches the live web and reads the government pages. You can watch each search happen.
+### 12–30 seconds · Add the photo and location. Choose Draft with Claude and Tavily.
 
-## 25–45 seconds · Show the checklist and open one source.
+I can take a photo, confirm the city and enter the nearest intersection. Claude looks at the picture and drafts a short service request. Tavily looks up reporting instructions on the city’s own website.
 
-If the search is still running, say “Here’s the same search I ran before we started” and switch tabs.
+### 30–45 seconds · Review the draft and save it.
 
-Claude puts the steps in order. Pick a permit and you can check the original page yourself. We match details like fees and phone numbers against the text Tavily retrieved. If we can’t confirm something, we tell you to call.
+I can correct the description before anyone at City Hall sees it. My report and photo stay encrypted in this browser. I can also prepare a report manually.
 
-## 45–60 seconds · Show Local market and First customers, then copy the checklist.
+### 45–60 seconds · Copy the report and open the city page.
 
-Getting permission is half the job. You still need a lunch line. Here are nearby competitors, a gap to test and three ways to find your first customers. Copy the checklist and take the sources with you.
+Here’s where I finish filing with the city. Once I get a reference number, I can save it alongside my original photo. Now I have something concrete to follow up on.
+
+## Submission description
+
+BlockVoice helps Orange County residents turn photos of neighborhood problems into service requests. Claude drafts a description and Tavily searches official city pages for reporting guidance. Residents review the draft, finish filing through the city’s own portal and keep a private record for follow-up.

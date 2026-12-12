@@ -511,9 +511,14 @@ export default function Home() {
               className="action"
               target="_blank"
               rel="noreferrer"
+              onClick={() => {
+                if (!copied && navigator.clipboard) {
+                  void navigator.clipboard.writeText(reportText(r)).then(()=>copy(true)).catch(()=>notice("Use Copy report before pasting into the city form."));
+                }
+              }}
               href={desk.url}
             >
-              Open {desk.name} ↗
+              {copied ? "Open" : "Copy report and open"} {desk.name} ↗
             </a>
             {!r.reference && (
               <button className="link" onClick={() => go("review")}>
@@ -526,7 +531,7 @@ export default function Home() {
               City reference number
               <input
                 required
-                pattern=".*\\S.*"
+                pattern={".*\\S.*"}
                 maxLength={80}
                 defaultValue={r.reference}
                 onChange={(e) =>
