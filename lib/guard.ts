@@ -12,6 +12,8 @@ export const LIMITS = {
   totalChars: 32_000, // characters in the whole chat request
   extractChars: 20_000, // characters of text sent to /api/extract
   requestsPerMinute: 20, // per IP, both routes together
+  totalRequestsPerMinute: 300, // every caller together, per server instance
+  wrongPasscodesPerMinute: 30, // every caller together, per server instance
 };
 
 // ---------------------------------------------------------------------------
@@ -87,15 +89,48 @@ export function checkRateLimit(
   };
 }
 
+// Two counters that do not depend on the caller's address, so a caller who
+// fakes an address still runs into them: every request together, and every
+// wrong passcode together.
+type Counter = { count: number; resetAt: number };
+const total: Counter = { count: 0, resetAt: 0 };
+const wrongPasscodes: Counter = { count: 0, resetAt: 0 };
+
+function bump(counter: Counter, now: number): number {
+  if (counter.resetAt <= now) {
+    counter.count = 0;
+    counter.resetAt = now + WINDOW_MS;
+  }
+  counter.count += 1;
+  return counter.count;
+}
+
+const secondsLeft = (counter: Counter, now: number) => Math.max(1, Math.ceil((counter.resetAt - now) / 1000));
+
 /** For tests. */
 export function resetRateLimit(): void {
   hits.clear();
+  total.count = 0;
+  total.resetAt = 0;
+  wrongPasscodes.count = 0;
+  wrongPasscodes.resetAt = 0;
 }
 
-/** The caller's IP as the host reports it. Callers without one share a bucket. */
+/**
+ * The caller's IP from a header the host writes, not one the caller can send.
+ * On Vercel that is x-vercel-forwarded-for (then x-real-ip): Vercel sets both
+ * itself. Elsewhere, the LAST address in x-forwarded-for is the one the nearest
+ * proxy added; the first one is whatever the caller typed, so it is never used.
+ * Callers without any of these share one bucket.
+ */
 export function clientIp(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || request.headers.get("x-real-ip")?.trim() || "unknown";
+  const last = (value: string | null) => value?.split(",").pop()?.trim() || "";
+  return (
+    last(request.headers.get("x-vercel-forwarded-for")) ||
+    request.headers.get("x-real-ip")?.trim() ||
+    last(request.headers.get("x-forwarded-for")) ||
+    "unknown"
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -120,15 +155,23 @@ export function passcodeOk(
 // null when the request may go on. Wrong passcodes count toward the limit.
 // ---------------------------------------------------------------------------
 
-export function guard(request: Request): Response | null {
-  const limit = checkRateLimit(clientIp(request));
-  if (!limit.ok) {
-    return Response.json(
-      { error: `Too many requests. Try again in ${limit.retryAfterSeconds} seconds.` },
-      { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } },
+export function guard(request: Request, now: number = Date.now()): Response | null {
+  const tooMany = (seconds: number) =>
+    Response.json(
+      { error: `Too many requests. Try again in ${seconds} seconds.` },
+      { status: 429, headers: { "Retry-After": String(seconds) } },
     );
-  }
+
+  const limit = checkRateLimit(clientIp(request), now);
+  if (!limit.ok) return tooMany(limit.retryAfterSeconds);
+  if (bump(total, now) > LIMITS.totalRequestsPerMinute) return tooMany(secondsLeft(total, now));
+
   if (!passcodeOk(request.headers.get(PASSCODE_HEADER))) {
+    // Guessing is capped for everyone together, whatever address each guess claims.
+    if (wrongPasscodes.resetAt > now && wrongPasscodes.count >= LIMITS.wrongPasscodesPerMinute) {
+      return tooMany(secondsLeft(wrongPasscodes, now));
+    }
+    bump(wrongPasscodes, now);
     return Response.json({ error: "This demo needs a passcode" }, { status: 401 });
   }
   return null;

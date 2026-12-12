@@ -43,6 +43,8 @@ test("the limits are the agreed ones", () => {
     totalChars: 32000,
     extractChars: 20000,
     requestsPerMinute: 20,
+    totalRequestsPerMinute: 300,
+    wrongPasscodesPerMinute: 30,
   });
 });
 
@@ -138,9 +140,28 @@ test("the rate limit allows 20 requests a minute per IP, then blocks", () => {
 
 test("clientIp reads the address the host reports", () => {
   const withHeaders = (headers: Record<string, string>) => new Request("http://localhost/", { headers });
-  assert.equal(clientIp(withHeaders({ "x-forwarded-for": "9.9.9.9, 10.0.0.1" })), "9.9.9.9");
+  // The first address in x-forwarded-for is whatever the caller typed: never used.
+  assert.equal(clientIp(withHeaders({ "x-forwarded-for": "9.9.9.9, 10.0.0.1" })), "10.0.0.1");
   assert.equal(clientIp(withHeaders({ "x-real-ip": "8.8.8.8" })), "8.8.8.8");
+  // The host's own header wins over anything the caller sends.
+  assert.equal(clientIp(withHeaders({ "x-vercel-forwarded-for": "7.7.7.7", "x-forwarded-for": "1.2.3.4", "x-real-ip": "8.8.8.8" })), "7.7.7.7");
   assert.equal(clientIp(withHeaders({})), "unknown");
+});
+
+test("a caller who fakes a new address for every guess still runs into the passcode cap", () => {
+  process.env.DEMO_PASSCODE = "open-sesame";
+  const guess = (i: number) => guard(post("/api/chat", {}, { "x-vercel-forwarded-for": `10.1.${Math.floor(i / 250)}.${i % 250}`, "x-demo-passcode": "guess" }), 1_000);
+  for (let i = 0; i < 30; i++) assert.equal(guess(i)?.status, 401);
+  assert.equal(guess(30)?.status, 429);
+  // The right passcode still gets in while guessing is capped.
+  assert.equal(guard(post("/api/chat", {}, { "x-vercel-forwarded-for": "10.9.9.9", "x-demo-passcode": "open-sesame" }), 1_000), null);
+});
+
+test("every caller together is capped at 300 requests a minute", () => {
+  const call = (i: number, now: number) => guard(post("/api/chat", {}, { "x-vercel-forwarded-for": `10.2.${Math.floor(i / 250)}.${i % 250}` }), now);
+  for (let i = 0; i < 300; i++) assert.equal(call(i, 5_000), null);
+  assert.equal(call(300, 5_000)?.status, 429);
+  assert.equal(call(301, 5_000 + 60_000), null, "the window resets after a minute");
 });
 
 test("guard answers 429 with a clear message once the limit is hit", async () => {
