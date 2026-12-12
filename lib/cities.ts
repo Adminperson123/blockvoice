@@ -29,6 +29,20 @@ export const inboxes: Partial<Record<City, { email: string; source: string }>> =
     source: "https://lacity.gov/myla311/myla311-frequently-asked-questions",
   },
 };
+// How long the city itself says a fix takes. A problem with no published goal
+// is measured against DEFAULT_GOAL_DAYS, and the screen says so.
+export const goals: Partial<Record<City, Partial<Record<Issue, { days: number; says: string; source: string }>>>> = {
+  "Los Angeles": {
+    Pothole: { days: 1, says: "within the next business day", source: "https://www.streetsla.lacity.org/how-do-we-fix-potholes" },
+    Graffiti: { days: 7, says: "within a week", source: "https://laocb.org/programs/graffiti-abatement/" },
+  },
+};
+export const DEFAULT_GOAL_DAYS = 7;
+export const goal = (city: string, kind: string) => goals[city as City]?.[kind as Issue];
+/** Green: within the goal. Yellow: more than half of it used. Red: past it. */
+export function standing(openDays: number, goalDays: number): "green" | "yellow" | "red" {
+  return openDays > goalDays ? "red" : openDays > goalDays / 2 ? "yellow" : "green";
+}
 export const kinds = [
   "Pothole",
   "Graffiti",

@@ -458,3 +458,51 @@ header strong {
 header span {
   text-align: right;
 }
+
+article.red,
+.tally .red {
+  border: 3px solid #b3261e;
+}
+article.yellow,
+.tally .yellow {
+  border: 3px solid #d9a400;
+}
+article.green,
+.tally .green {
+  border: 3px solid #2e8b57;
+}
+.badge.red {
+  background: #f9dedc;
+  color: #8c1d18;
+}
+.badge.yellow {
+  background: #fff0c2;
+  color: #6b5200;
+}
+.badge.green {
+  background: #dcefe2;
+  color: #0f5132;
+}
+.badge + .badge {
+  margin-left: 8px;
+}
+.tally {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 20px;
+}
+.tally div {
+  background: white;
+  border-radius: 12px;
+  padding: 10px 6px;
+  text-align: center;
+}
+.tally b {
+  display: block;
+  font: bold 34px Georgia;
+}
+.tally small {
+  margin: 0;
+  font-size: 13px;
+}

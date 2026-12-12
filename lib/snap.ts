@@ -2,7 +2,8 @@
 // keep the photo, write the email to the city, and credit the reporter.
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
-import type { Issue } from "./cities";
+import { tavily } from "@tavily/core";
+import { cities, desks, type City, type Issue } from "./cities";
 import { db, photoUrl } from "./db";
 import { card, COLUMNS, POINTS } from "./feed";
 import { compose, send } from "./mail";
@@ -31,9 +32,26 @@ const noWeb = {
   extract: async () => ({ results: [] }),
 };
 
+// With no Claude key the photo is not read, but Tavily still finds the city's
+// own reporting page. Only a link on the city's own domain is kept.
+async function cityPage(city: string) {
+  const desk = cities.includes(city as City) ? desks[city as City] : undefined;
+  if (!desk || !process.env.TAVILY_API_KEY) return {};
+  try {
+    const { results } = await tavily({ apiKey: process.env.TAVILY_API_KEY }).search(
+      city + " California report a street problem service request",
+      { includeDomains: [desk.domain], maxResults: 3 },
+    );
+    const hit = results.find((r) => URL.canParse(r.url) && new URL(r.url).hostname.endsWith(desk.domain));
+    return hit ? { source: hit.url } : {};
+  } catch {
+    return {};
+  }
+}
+
 async function classify(city: string, image: string, signal?: AbortSignal) {
   const unknown = { kind: "Other" as Issue, description: "Photo report. Not classified yet.", classified: false };
-  if (!process.env.ANTHROPIC_API_KEY) return unknown;
+  if (!process.env.ANTHROPIC_API_KEY) return { ...unknown, ...(await cityPage(city)) };
   try {
     const found = await draft(
       { city, notes: "", image },

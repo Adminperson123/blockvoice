@@ -30,4 +30,8 @@ BlockVoice lets a resident report a street problem with one photo. Claude names 
 - Emails to the city stay off until `CITY_EMAIL_LIVE=1` is set. Until then each email is written and shown, and goes to the test inbox when one is set.
 - A report shows as fixed only when the person who reported it says so, or two different reporters do. One "still there" reopens it.
 - A check on someone else's report earns 2 points, once per report per day. Checking your own report earns nothing.
+- Red, yellow and green use the goal the city publishes: Los Angeles potholes within the next business day (StreetsLA, "How do we fix potholes"; one news report says the city has since dropped that line) and graffiti within a week (Office of Community Beautification). Every other kind and city has no published goal we found and is measured against 7 days, and the screen says so.
+- The eight reports by "BlockVoice demo" are examples, marked Demo on the screen. Their photos are from Wikimedia Commons and are not of the places named.
+- With no Claude key set, a photo is filed as "Other" and Tavily still finds the city's own reporting page. With a key, Claude names the problem.
+- The council letter opens in the resident's own email app with no address filled in. The app does not look up council members yet.
 - No sponsor has signed on. Points have no cash value.

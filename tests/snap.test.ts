@@ -5,6 +5,7 @@ import { locate } from "../lib/place";
 import { hashPassword, passwordMatches, reporterId, tokenFor } from "../lib/session";
 import { longestOpenFirst, type Card } from "../lib/feed";
 import { Snap } from "../lib/snap";
+import { goal, standing } from "../lib/cities";
 
 const report = {
   city: "Los Angeles" as const,
@@ -103,6 +104,13 @@ test("the feed puts the longest open report first", () => {
     at("old", "2026-11-01T00:00:00Z"),
   ]).map((c) => c.id);
   assert.deepEqual(order, ["old", "new", "fixed"]);
+});
+
+test("green within the city's goal, yellow past half of it, red past it", () => {
+  assert.equal(goal("Los Angeles", "Pothole")?.days, 1);
+  assert.equal(goal("Irvine", "Pothole"), undefined);
+  assert.deepEqual([0.4, 0.6, 1.1].map((d) => standing(d, 1)), ["green", "yellow", "red"]);
+  assert.deepEqual([3, 4, 8].map((d) => standing(d, 7)), ["green", "yellow", "red"]);
 });
 
 test("a snap needs a JPEG and a location", () => {

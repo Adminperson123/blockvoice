@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { cities, destination, type City, type Issue } from "@/lib/cities";
+import { cities, destination, goal, standing, DEFAULT_GOAL_DAYS, type City, type Issue } from "@/lib/cities";
 import type { Card } from "@/lib/feed";
 
 type Me = { token: string; name: string; points: number };
@@ -40,6 +40,7 @@ function span(from: string, to: number) {
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 function emailLine(c: Card) {
+  if (c.emailStatus === "demo") return "Demo report. No email was written or sent.";
   if (!c.emailTo) return "This city publishes no email desk, so no email was sent.";
   if (c.emailStatus === "sent") return "Emailed to " + c.emailTo + ".";
   if (c.emailStatus === "sent to test inbox")
@@ -199,16 +200,38 @@ export default function Home() {
 
   const create = screen === "create";
   const open = reports?.filter((c) => c.status === "open") ?? [];
+  const openDays = (c: Card) => Math.max(0, (now - Date.parse(c.reportedAt)) / 86400000);
+  const tone = (c: Card) => standing(openDays(c), goal(c.city, c.kind)?.days ?? DEFAULT_GOAL_DAYS);
+  const count = (t: ReturnType<typeof tone>) => open.filter((c) => tone(c) === t).length;
+  // A letter the resident sends from their own email app. The recipient is theirs to add.
+  function letter(c: Card) {
+    const body = [
+      "Dear Council Member,",
+      "I live in your district. A problem at " + c.place + ", " + c.city + " (" + c.kind.toLowerCase() + ") was reported on " + day(c.reportedAt) + " and is still there after " + span(c.reportedAt, now) + ".",
+      "Map: https://www.google.com/maps?q=" + c.lat + "," + c.lng,
+      "Photo: " + c.photo,
+      "Please ask the responsible department to fix it, and let me know when it is scheduled.",
+      "Thank you,",
+    ].join("\n\n");
+    const subject = c.kind + " at " + c.place + ", " + c.city + ": open " + span(c.reportedAt, now);
+    return "mailto:?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
+  }
   function item(c: Card, mine = false) {
     const desk = cities.includes(c.city as City) ? destination(c.city as City, c.kind as Issue) : null;
+    const isOpen = c.status === "open";
+    const target = goal(c.city, c.kind);
     return (
-      <article key={c.id}>
+      <article key={c.id} className={isOpen ? tone(c) : undefined}>
         <img className="preview shot" src={c.photo} alt={c.kind + " at " + c.place} loading="lazy" />
-        <span className={c.status === "open" ? "badge late" : "badge"}>
-          {c.status === "open"
+        <span
+          className={isOpen ? "badge " + tone(c) : "badge"}
+          style={isOpen ? { fontSize: 15 + Math.min(21, openDays(c) * 0.7) } : undefined}
+        >
+          {isOpen
             ? "Open " + span(c.reportedAt, now)
             : "Fixed after " + span(c.reportedAt, Date.parse(c.fixedAt ?? c.lastCheckedAt))}
         </span>
+        {c.emailStatus === "demo" && <span className="badge">Demo</span>}
         <h3>
           {c.kind} · {c.city}
         </h3>
@@ -218,6 +241,28 @@ export default function Home() {
           </a>
         </p>
         <p>{c.description}</p>
+        {isOpen && (
+          <small>
+            {target ? (
+              <>
+                The city's goal for this is {target.says} (
+                <a href={target.source} target="_blank" rel="noreferrer">
+                  source ↗
+                </a>
+                ).
+              </>
+            ) : (
+              "The city publishes no goal for this, so BlockVoice measures it against " + DEFAULT_GOAL_DAYS + " days."
+            )}
+          </small>
+        )}
+        {c.source && (
+          <small>
+            <a href={c.source} target="_blank" rel="noreferrer">
+              The city's own reporting page, found with Tavily ↗
+            </a>
+          </small>
+        )}
         <small>
           Reported {day(c.reportedAt)} by {c.reporter}.{" "}
           {c.checkedBy
@@ -232,6 +277,11 @@ export default function Home() {
             </a>
           )}
         </small>
+        {isOpen && (
+          <small>
+            <a href={letter(c)}>Write to your council member from your own email ↗</a>
+          </small>
+        )}
         {!mine && (
           <div className="fields pair">
             <button className="outline" disabled={!!busy} onClick={() => checked(c, true)}>
@@ -299,7 +349,10 @@ export default function Home() {
                 autoComplete={create ? "new-password" : "current-password"}
               />
             </label>
-            <p>Your reporter name is public. It shows on every report and check you make.</p>
+            <p>
+              Use a nickname, not your real name. It is public and shows on every report and check you
+              make. BlockVoice never asks for your real name.
+            </p>
             <button disabled={!!busy}>{create ? "Start reporting" : "Sign in"}</button>
             <button
               disabled={!!busy}
@@ -314,6 +367,20 @@ export default function Home() {
       )}
       {screen === "feed" && (
         <>
+          <div className="tally" aria-label="Open reports by how late they are">
+            <div className="red">
+              <b>{reports ? count("red") : "–"}</b>
+              <small>Past the city's goal</small>
+            </div>
+            <div className="yellow">
+              <b>{reports ? count("yellow") : "–"}</b>
+              <small>Over half the goal used</small>
+            </div>
+            <div className="green">
+              <b>{reports ? count("green") : "–"}</b>
+              <small>Within the goal</small>
+            </div>
+          </div>
           <h1>Snap it. The city hears it.</h1>
           <p>
             Take one photo of a pothole, graffiti or dumping. BlockVoice names the problem, finds the
@@ -419,7 +486,7 @@ export default function Home() {
       )}
       <footer>
         For non-emergency issues only. Call 911 in an emergency. BlockVoice is an independent tool, not a
-        city service.
+        city service. <a href="/about">About BlockVoice and how to put it on your phone</a>
       </footer>
     </main>
   );
