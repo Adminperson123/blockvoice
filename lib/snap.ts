@@ -218,12 +218,13 @@ export async function addPhoto(who: { id: string }, input: z.infer<typeof Photo>
     .from("reports")
     .update({ photo_path: path })
     .eq("id", input.id)
+    .eq("status", "open")
     .is("photo_path", null)
     .select(COLUMNS + ", reporter_id")
     .maybeSingle();
   if (saved.error || !saved.data) {
     await db().storage.from("photos").remove([path]);
-    return { error: "That report already has a photo.", status: 409 } satisfies Failure;
+    return { error: "That report already has a photo, or it is fixed.", status: 409 } satisfies Failure;
   }
   const own = (saved.data as unknown as { reporter_id: string }).reporter_id === who.id;
   const earned = own ? POINTS.words : POINTS.photo;
