@@ -21,7 +21,7 @@ One page. Keep it open. The clock decides, not the idea.
 - Run `npm run typecheck`, `npm test`, `npm run build`.
 - Deploy with `vercel deploy --prod`. Set `ANTHROPIC_API_KEY` with `vercel env add`, then deploy
   again.
-- Set DEMO_PASSCODE before the first public deploy, so strangers cannot spend the API key.
+- Set DEMO_PASSCODE (12 or more characters) before the first public deploy, so strangers cannot spend the API key.
 - Open the live link on your phone and run the demo path. From now on there is always a working
   link.
 

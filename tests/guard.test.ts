@@ -44,7 +44,7 @@ test("the limits are the agreed ones", () => {
     extractChars: 20000,
     requestsPerMinute: 20,
     totalRequestsPerMinute: 300,
-    wrongPasscodesPerMinute: 30,
+    minPasscodeChars: 12,
   });
 });
 
@@ -148,13 +148,20 @@ test("clientIp reads the address the host reports", () => {
   assert.equal(clientIp(withHeaders({})), "unknown");
 });
 
-test("a caller who fakes a new address for every guess still runs into the passcode cap", () => {
-  process.env.DEMO_PASSCODE = "open-sesame";
-  const guess = (i: number) => guard(post("/api/chat", {}, { "x-vercel-forwarded-for": `10.1.${Math.floor(i / 250)}.${i % 250}`, "x-demo-passcode": "guess" }), 1_000);
-  for (let i = 0; i < 30; i++) assert.equal(guess(i)?.status, 401);
-  assert.equal(guess(30)?.status, 429);
-  // The right passcode still gets in while guessing is capped.
-  assert.equal(guard(post("/api/chat", {}, { "x-vercel-forwarded-for": "10.9.9.9", "x-demo-passcode": "open-sesame" }), 1_000), null);
+test("callers without the passcode cannot use up the cap on everyone together", () => {
+  process.env.DEMO_PASSCODE = "open-sesame-2026";
+  const from = (i: number) => `10.1.${Math.floor(i / 250)}.${i % 250}`;
+  for (let i = 0; i < 400; i++) {
+    assert.equal(guard(post("/api/chat", {}, { "x-vercel-forwarded-for": from(i), "x-demo-passcode": "guess" }), 1_000)?.status, 401);
+  }
+  assert.equal(guard(post("/api/chat", {}, { "x-vercel-forwarded-for": "10.9.9.9", "x-demo-passcode": "open-sesame-2026" }), 1_000), null);
+});
+
+test("a DEMO_PASSCODE shorter than 12 characters is refused for everyone, right passcode included", async () => {
+  process.env.DEMO_PASSCODE = "short";
+  const res = guard(post("/api/chat", {}, { "x-vercel-forwarded-for": "10.3.0.1", "x-demo-passcode": "short" }));
+  assert.equal(res?.status, 503);
+  assert.match((await res!.json()).error, /at least 12 characters/);
 });
 
 test("every caller together is capped at 300 requests a minute", () => {
@@ -193,21 +200,21 @@ test("passcodeOk: no passcode set means the demo is open", () => {
 });
 
 test("passcodeOk: with a passcode set, only an exact match passes", () => {
-  assert.equal(passcodeOk("open-sesame", "open-sesame"), true);
+  assert.equal(passcodeOk("open-sesame-2026", "open-sesame-2026"), true);
   for (const given of [null, "", "open-sesam", "open-sesame ", "OPEN-SESAME", "x".repeat(5000)]) {
-    assert.equal(passcodeOk(given, "open-sesame"), false, JSON.stringify(given?.slice(0, 20)));
+    assert.equal(passcodeOk(given, "open-sesame-2026"), false, JSON.stringify(given?.slice(0, 20)));
   }
 });
 
 test("passcodeOk reads DEMO_PASSCODE from the environment", () => {
   assert.equal(passcodeOk(null), true);
-  process.env.DEMO_PASSCODE = "open-sesame";
+  process.env.DEMO_PASSCODE = "open-sesame-2026";
   assert.equal(passcodeOk(null), false);
-  assert.equal(passcodeOk("open-sesame"), true);
+  assert.equal(passcodeOk("open-sesame-2026"), true);
 });
 
 test("with DEMO_PASSCODE set, both routes answer 401 without the right header", async () => {
-  process.env.DEMO_PASSCODE = "open-sesame";
+  process.env.DEMO_PASSCODE = "open-sesame-2026";
   const body = { messages: [user("Hi")] };
 
   const none = await chatRoute(post("/api/chat", body));
@@ -219,10 +226,10 @@ test("with DEMO_PASSCODE set, both routes answer 401 without the right header", 
   assert.equal((await extractRoute(post("/api/extract", { text: "Hi" }))).status, 401);
 
   // The right passcode gets past the guard. The next stop is the missing API key.
-  const right = await chatRoute(post("/api/chat", body, { "x-demo-passcode": "open-sesame" }));
+  const right = await chatRoute(post("/api/chat", body, { "x-demo-passcode": "open-sesame-2026" }));
   assert.equal(right.status, 500);
   assert.deepEqual(await right.json(), { error: "ANTHROPIC_API_KEY is not set" });
-  const extract = await extractRoute(post("/api/extract", { text: "Hi" }, { "x-demo-passcode": "open-sesame" }));
+  const extract = await extractRoute(post("/api/extract", { text: "Hi" }, { "x-demo-passcode": "open-sesame-2026" }));
   assert.equal(extract.status, 500);
 });
 
@@ -232,7 +239,7 @@ test("without DEMO_PASSCODE nothing changes", async () => {
 });
 
 test("wrong passcodes count toward the rate limit", () => {
-  process.env.DEMO_PASSCODE = "open-sesame";
+  process.env.DEMO_PASSCODE = "open-sesame-2026";
   const guess = () => guard(post("/api/chat", {}, { "x-forwarded-for": "6.6.6.6", "x-demo-passcode": "guess" }));
   for (let i = 0; i < 20; i++) assert.equal(guess()?.status, 401);
   assert.equal(guess()?.status, 429);

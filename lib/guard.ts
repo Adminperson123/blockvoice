@@ -12,8 +12,8 @@ export const LIMITS = {
   totalChars: 32_000, // characters in the whole chat request
   extractChars: 20_000, // characters of text sent to /api/extract
   requestsPerMinute: 20, // per IP, both routes together
-  totalRequestsPerMinute: 300, // every caller together, per server instance
-  wrongPasscodesPerMinute: 30, // every caller together, per server instance
+  totalRequestsPerMinute: 300, // every caller who got past the passcode, per server instance
+  minPasscodeChars: 12, // a DEMO_PASSCODE shorter than this is refused
 };
 
 // ---------------------------------------------------------------------------
@@ -89,12 +89,12 @@ export function checkRateLimit(
   };
 }
 
-// Two counters that do not depend on the caller's address, so a caller who
-// fakes an address still runs into them: every request together, and every
-// wrong passcode together.
+// One counter that does not depend on the caller's address: every request that
+// got past the passcode, together. It bounds what the API key can spend in a
+// minute. Callers without the passcode never touch it, so they cannot use it
+// to lock everyone else out.
 type Counter = { count: number; resetAt: number };
 const total: Counter = { count: 0, resetAt: 0 };
-const wrongPasscodes: Counter = { count: 0, resetAt: 0 };
 
 function bump(counter: Counter, now: number): number {
   if (counter.resetAt <= now) {
@@ -112,8 +112,6 @@ export function resetRateLimit(): void {
   hits.clear();
   total.count = 0;
   total.resetAt = 0;
-  wrongPasscodes.count = 0;
-  wrongPasscodes.resetAt = 0;
 }
 
 /**
@@ -137,6 +135,12 @@ export function clientIp(request: Request): string {
 // Passcode: only when DEMO_PASSCODE is set. The browser sends it in the
 // x-demo-passcode header. Hashing both sides first gives equal lengths, so
 // the comparison takes the same time whatever was sent.
+//
+// Guessing is stopped by the passcode's length, not by a lockout: a lockout
+// that also shuts out the right passcode lets anyone close the demo with a
+// few wrong guesses, and one that lets the right passcode through stops
+// nothing. So a DEMO_PASSCODE shorter than 12 characters is refused outright,
+// and guesses are slowed by the per-IP limit. Use a long random one.
 // ---------------------------------------------------------------------------
 
 export const PASSCODE_HEADER = "x-demo-passcode";
@@ -150,9 +154,15 @@ export function passcodeOk(
   return timingSafeEqual(digest(given ?? ""), digest(expected));
 }
 
+/** A passcode is set but too short to resist guessing. */
+export function passcodeTooShort(expected: string | undefined = process.env.DEMO_PASSCODE): boolean {
+  return !!expected && expected.length < LIMITS.minPasscodeChars;
+}
+
 // ---------------------------------------------------------------------------
 // guard: call first in every API route. Returns a response to send back, or
-// null when the request may go on. Wrong passcodes count toward the limit.
+// null when the request may go on. Order: the per-IP limit (wrong passcodes
+// count toward it), the passcode, then the cap on everyone together.
 // ---------------------------------------------------------------------------
 
 export function guard(request: Request, now: number = Date.now()): Response | null {
@@ -164,15 +174,17 @@ export function guard(request: Request, now: number = Date.now()): Response | nu
 
   const limit = checkRateLimit(clientIp(request), now);
   if (!limit.ok) return tooMany(limit.retryAfterSeconds);
-  if (bump(total, now) > LIMITS.totalRequestsPerMinute) return tooMany(secondsLeft(total, now));
 
+  if (passcodeTooShort()) {
+    return Response.json(
+      { error: `DEMO_PASSCODE must be at least ${LIMITS.minPasscodeChars} characters. Set a longer one and deploy again.` },
+      { status: 503 },
+    );
+  }
   if (!passcodeOk(request.headers.get(PASSCODE_HEADER))) {
-    // Guessing is capped for everyone together, whatever address each guess claims.
-    if (wrongPasscodes.resetAt > now && wrongPasscodes.count >= LIMITS.wrongPasscodesPerMinute) {
-      return tooMany(secondsLeft(wrongPasscodes, now));
-    }
-    bump(wrongPasscodes, now);
     return Response.json({ error: "This demo needs a passcode" }, { status: 401 });
   }
+
+  if (bump(total, now) > LIMITS.totalRequestsPerMinute) return tooMany(secondsLeft(total, now));
   return null;
 }
