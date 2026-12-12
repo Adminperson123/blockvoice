@@ -102,7 +102,7 @@ try {
   await page.getByLabel("Address or intersection").fill("Test street");
   await page.getByLabel("Description").fill("Broken sidewalk.");
   await click("Save and see where to report");
-  await page.getByText("Copy report").waitFor({ timeout: 4000 });
+  await page.getByRole("button", { name: "Copy report", exact: true }).waitFor({ timeout: 4000 });
   console.log(
     "Login, wrong password, photo, AI draft, city link, clipboard, encrypted history, manual report and widths 320/390/430/1024 passed.",
   );
