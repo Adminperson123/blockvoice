@@ -59,6 +59,7 @@ export default function Home() {
   const [typing, type] = useState(false);
   const [address, setAddress] = useState("");
   const [error, notice] = useState("");
+  const [note, tell] = useState("");
   const [busy, status] = useState("");
 
   const load = useCallback(async () => {
@@ -102,6 +103,7 @@ export default function Home() {
     (document.activeElement as HTMLElement | null)?.blur();
     show(next);
     notice("");
+    tell("");
   }
   async function post(path: string, body: object) {
     const res = await fetch(path, {
@@ -157,6 +159,7 @@ export default function Home() {
   async function snapped(file: File) {
     status("Reading the photo and your location…");
     notice("");
+    tell("");
     setSent(undefined);
     try {
       const [image, here] = await Promise.all([photo(file), address.trim() ? null : position()]);
@@ -175,10 +178,18 @@ export default function Home() {
     if (!me) return go("create");
     status("Saving your check…");
     notice("");
+    tell("");
     try {
       const data = await post("/api/check", { token: me.token, id: c.id, stillThere });
       if (data.points !== null) remember({ ...me, points: data.points });
       await load();
+      tell(
+        !stillThere && data.report.status === "open"
+          ? "Recorded. It shows as fixed once a second reporter, or the person who reported it, agrees."
+          : data.earned
+            ? "Check saved. You earned " + data.earned + " points."
+            : "Check saved.",
+      );
     } catch (err) {
       notice((err as Error).message);
     } finally {
@@ -262,7 +273,7 @@ export default function Home() {
         )}
       </header>
       <div className="notes" aria-live="polite">
-        {busy && <aside role="status">{busy}</aside>}
+        {busy ? <aside role="status">{busy}</aside> : note && <aside role="status">{note}</aside>}
         {error && <p role="alert">{error}</p>}
       </div>
       {screen !== "feed" && (
@@ -360,7 +371,7 @@ export default function Home() {
               <button className="outline" onClick={() => go("login")}>
                 Sign in
               </button>
-              <small>Reporters earn 10 points for each report and 2 for each check on an open one.</small>
+              <small>Reporters earn 10 points for each report and 2 for checking someone else's report.</small>
             </article>
           )}
           {sent && (

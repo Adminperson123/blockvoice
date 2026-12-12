@@ -108,6 +108,7 @@ try {
   await fits();
   await click("It is fixed");
   await page.getByText("Fixed after 3 days").waitFor({ timeout: 4000 });
+  await page.getByText("Check saved. You earned 2 points.").waitFor({ timeout: 3000 });
   await page.getByText("resident · 12 points").waitFor({ timeout: 3000 });
   await fits();
   console.log(

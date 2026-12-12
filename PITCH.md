@@ -28,4 +28,6 @@ BlockVoice lets a resident report a street problem with one photo. Claude names 
 
 - Los Angeles is the only city here with a published email desk (311@lacity.org). Reports in other cities are tracked in the feed and link to the city's own form.
 - Emails to the city stay off until `CITY_EMAIL_LIVE=1` is set. Until then each email is written and shown, and goes to the test inbox when one is set.
+- A report shows as fixed only when the person who reported it says so, or two different reporters do. One "still there" reopens it.
+- A check on someone else's report earns 2 points, once per report per day. Checking your own report earns nothing.
 - No sponsor has signed on. Points have no cash value.

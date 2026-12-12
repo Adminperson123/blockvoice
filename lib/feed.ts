@@ -93,32 +93,18 @@ export async function feed() {
   };
 }
 
-/** A reporter looked at a report again: still there, or fixed. */
+/**
+ * A reporter looked at a report again: still there, or fixed. The database
+ * stores the check, works out the status and pays the points in one step
+ * (record_check in supabase/schema.sql), so two requests cannot be paid twice
+ * and one reporter alone cannot mark someone else's report as fixed.
+ */
 export async function check(who: { id: string }, id: string, stillThere: boolean) {
-  const now = new Date().toISOString();
-  const day = new Date(Date.now() - 86400000).toISOString();
-  const earlier = await db()
-    .from("checks")
-    .select("id", { count: "exact", head: true })
-    .eq("report_id", id)
-    .eq("reporter_id", who.id)
-    .gte("created_at", day);
-  const updated = await db()
-    .from("reports")
-    .update({
-      status: stillThere ? "open" : "fixed",
-      fixed_at: stillThere ? null : now,
-      last_checked_at: now,
-      last_checked_by: who.id,
-    })
-    .eq("id", id)
-    .select(COLUMNS)
-    .maybeSingle();
-  if (updated.error) throw new Error("The check could not be saved");
-  if (!updated.data) return null;
-  await db().from("checks").insert({ report_id: id, reporter_id: who.id, still_there: stillThere });
-  // One paid check per reporter, per report, per day.
-  const earned = earlier.count ? 0 : POINTS.check;
-  const points = earned ? await db().rpc("add_points", { who: who.id, amount: earned }) : null;
-  return { report: card(updated.data), earned, points: (points?.data as number | null) ?? null };
+  const done = await db().rpc("record_check", { report: id, who: who.id, still: stillThere });
+  if (done.error) throw new Error("The check could not be saved");
+  const result = done.data as { found: boolean; earned?: number; points?: number | null };
+  if (!result.found) return null;
+  const row = await db().from("reports").select(COLUMNS).eq("id", id).single();
+  if (row.error) throw new Error("The check could not be read back");
+  return { report: card(row.data), earned: result.earned ?? 0, points: result.points ?? null };
 }
