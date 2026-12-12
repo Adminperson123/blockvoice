@@ -1,12 +1,22 @@
-@import "tailwindcss";
-
-@theme {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
-    sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-}
-
-html,
-body {
-  height: 100%;
-}
+*{box-sizing:border-box}
+body{margin:0;background:#fafaf5;color:#162e26;font:17px/1.55 system-ui,sans-serif}
+main{max-width:800px;margin:auto;padding:0 5% 80px;overflow-wrap:anywhere}
+header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #ccd5cb;padding:24px 0}
+strong{font:bold 30px Georgia;letter-spacing:-1px}
+header span,dt{font-size:14px;color:#4b6157}
+h1{font:normal clamp(42px,6vw,66px)/1.05 Georgia;letter-spacing:-.045em;margin:64px 0 18px}
+p{color:#465b51}
+form,article{background:white;border:1px solid #d7ded6;border-radius:14px;padding:24px;margin:20px 0}
+label{display:block;font-weight:600;margin-bottom:18px}
+input,button{width:100%;border:1px solid #91a398;padding:14px;border-radius:8px;font:inherit;color:inherit}
+input{margin-top:6px;font-weight:400}
+button{background:#126043;color:white;border:none;font-weight:600;cursor:pointer}
+button:disabled{opacity:.7;cursor:wait}
+a,.back{color:#126043;text-underline-offset:4px}
+.back{background:none;width:auto;padding:20px 0 0}
+h2{margin-top:40px}
+h3{margin:0}
+dl div{display:grid;grid-template-columns:80px minmax(0,1fr);padding:8px 0;border-top:1px solid #eef0ec}
+dt{text-transform:capitalize}
+dd{margin:0}
+[role=alert]{color:#983617}
