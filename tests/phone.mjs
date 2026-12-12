@@ -94,6 +94,8 @@ try {
   await click("Become a reporter");
   await page.getByLabel("Reporter name").fill("resident");
   await page.getByLabel("Password", { exact: true }).fill("sample-password");
+  await page.getByLabel("Mobile phone").fill("(213) 555-0100");
+  await page.getByLabel("Home address").fill("12 Oak Street, Los Angeles");
   await fits();
   await click("Start reporting");
   await page

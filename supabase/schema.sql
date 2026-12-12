@@ -8,6 +8,12 @@ create table if not exists reporters (
   points integer not null default 0,
   created_at timestamptz not null default now()
 );
+-- One reporter per phone and per home address. Only keyed fingerprints are
+-- kept, never the number or the address.
+alter table reporters add column if not exists phone_hash text;
+alter table reporters add column if not exists home_hash text;
+create unique index if not exists reporters_one_per_phone on reporters (phone_hash);
+create unique index if not exists reporters_one_per_home on reporters (home_hash);
 
 create table if not exists reports (
   id uuid primary key default gen_random_uuid(),

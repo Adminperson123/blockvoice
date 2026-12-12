@@ -128,6 +128,7 @@ export default function Home() {
           name: String(form.get("name")),
           password: String(form.get("password")),
           create: screen === "create",
+          ...(screen === "create" && { phone: String(form.get("phone")), home: String(form.get("home")) }),
         }),
       );
       go("feed");
@@ -349,6 +350,29 @@ export default function Home() {
                 autoComplete={create ? "new-password" : "current-password"}
               />
             </label>
+            {create && (
+              <>
+                <label>
+                  Mobile phone
+                  <input required name="phone" type="tel" maxLength={30} placeholder="(213) 555-0100" autoComplete="tel" />
+                </label>
+                <label>
+                  Home address
+                  <input
+                    required
+                    name="home"
+                    maxLength={200}
+                    placeholder="Street number, street, city"
+                    autoComplete="street-address"
+                  />
+                </label>
+                <p>
+                  One reporter per phone and per home address, to keep out fake accounts. BlockVoice keeps
+                  only a scrambled fingerprint of each. The number and the address are not stored and are
+                  never shown.
+                </p>
+              </>
+            )}
             <p>
               Use a nickname, not your real name. It is public and shows on every report and check you
               make. BlockVoice never asks for your real name.

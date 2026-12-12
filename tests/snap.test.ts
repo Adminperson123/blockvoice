@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { compose, send } from "../lib/mail";
 import { locate } from "../lib/place";
-import { hashPassword, passwordMatches, reporterId, tokenFor } from "../lib/session";
+import { fingerprint, hashPassword, homeAddress, passwordMatches, reporterId, tokenFor, usPhone } from "../lib/session";
 import { longestOpenFirst, type Card } from "../lib/feed";
 import { plain, Snap } from "../lib/snap";
 import { goal, standing } from "../lib/cities";
@@ -94,6 +94,21 @@ test("passwords and sign-in tokens", () => {
   assert.equal(reporterId(id + "." + "0".repeat(64)), null);
   assert.equal(reporterId("3f2c1a10-0000-4000-8000-000000000002." + tokenFor(id).split(".")[1]), null);
   assert.equal(reporterId(undefined), null);
+});
+
+test("one spelling per phone and home address, stored only as a fingerprint", () => {
+  process.env.SESSION_SECRET = "s".repeat(32);
+  assert.equal(usPhone("+1 (213) 555-0100"), "2135550100");
+  assert.equal(usPhone("213.555.0100"), "2135550100");
+  assert.equal(usPhone("555-0100"), null);
+  assert.equal(homeAddress("12 Oak St., Apt #4, Los Angeles, CA"), homeAddress("12 oak street unit 4 los angeles california"));
+  assert.notEqual(homeAddress("12 Oak St, Los Angeles"), homeAddress("14 Oak St, Los Angeles"));
+  assert.equal(homeAddress("Oak Street, Los Angeles"), null);
+  assert.equal(homeAddress("12 Oak"), null);
+  const print = fingerprint("phone", "2135550100");
+  assert.match(print, /^[0-9a-f]{64}$/);
+  assert.ok(!print.includes("2135550100"));
+  assert.notEqual(print, fingerprint("home", "2135550100"));
 });
 
 test("the feed puts the longest open report first", () => {

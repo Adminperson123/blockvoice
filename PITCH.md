@@ -35,4 +35,5 @@ BlockVoice lets a resident report a street problem with one photo. Claude names 
 - The live site has no Claude key. OpenAI (`gpt-6-luna`) names the problem and reads a described place, and Tavily finds the city's own reporting page. The Claude path is in the code and runs when `ANTHROPIC_API_KEY` is set. Where this script says "Claude", say "AI" unless that key is in.
 - A place given as a description gets an approximate map pin, and the report says so.
 - The council letter opens in the resident's own email app with no address filled in. The app does not look up council members yet.
+- Sign-up asks for a mobile phone and a home address, one reporter per phone and per address. Only a keyed fingerprint of each is stored. The phone is not confirmed by a text code yet and the address is not checked against a map.
 - No sponsor has signed on. Points have no cash value.
