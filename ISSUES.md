@@ -39,6 +39,18 @@ problem is a separate report at full points.
 To do: spot a report of the same kind near an open one, attach it as a corroboration, and pay a
 smaller amount.
 
+### 5. Evidence from businesses
+
+Oscar, December 12: a business can upload a photo or video of the act as it happens. Not built.
+
+To decide first: who sees the footage. Sending it to the city or police with the report is one
+thing. Showing a person in a public feed risks naming the wrong person and retaliation.
+
+### 6. Unanswered reports go to a social media page
+
+Oscar, December 12: when a report has had no action for a set time, about four to six weeks, it
+is posted to a social media page so residents can see what is happening in their city. Not built.
+
 ## Also open from the build day
 
 - The reporter's own words go into the description when the AI review fails. Links, emails and
