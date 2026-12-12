@@ -14,6 +14,7 @@ export const LIMITS = {
   requestsPerMinute: 20, // per IP, both routes together
   totalRequestsPerMinute: 300, // every caller who got past the passcode, per server instance
   minPasscodeChars: 12, // a DEMO_PASSCODE shorter than this is refused
+  wrongPasscodesPerMinute: 600, // every caller together; past it, no passcode is tried for the rest of the minute
 };
 
 // ---------------------------------------------------------------------------
@@ -95,6 +96,10 @@ export function checkRateLimit(
 // to lock everyone else out.
 type Counter = { count: number; resetAt: number };
 const total: Counter = { count: 0, resetAt: 0 };
+// Wrong passcodes from everyone together. The number is high on purpose: a
+// handful of wrong guesses must not close the demo, but a guessing run from
+// many addresses is held to this many tries a minute.
+const wrongPasscodes: Counter = { count: 0, resetAt: 0 };
 
 function bump(counter: Counter, now: number): number {
   if (counter.resetAt <= now) {
@@ -112,23 +117,24 @@ export function resetRateLimit(): void {
   hits.clear();
   total.count = 0;
   total.resetAt = 0;
+  wrongPasscodes.count = 0;
+  wrongPasscodes.resetAt = 0;
 }
 
 /**
  * The caller's IP from a header the host writes, not one the caller can send.
- * On Vercel that is x-vercel-forwarded-for (then x-real-ip): Vercel sets both
- * itself. Elsewhere, the LAST address in x-forwarded-for is the one the nearest
- * proxy added; the first one is whatever the caller typed, so it is never used.
- * Callers without any of these share one bucket.
+ * On Vercel (process.env.VERCEL is set there) that is x-vercel-forwarded-for,
+ * then x-real-ip: Vercel sets both itself. Anywhere else those two could be
+ * typed by the caller, so only the LAST address in x-forwarded-for is used:
+ * the one the nearest proxy added. Callers without one share one bucket.
  */
-export function clientIp(request: Request): string {
+export function clientIp(request: Request, onVercel: boolean = !!process.env.VERCEL): string {
   const last = (value: string | null) => value?.split(",").pop()?.trim() || "";
-  return (
-    last(request.headers.get("x-vercel-forwarded-for")) ||
-    request.headers.get("x-real-ip")?.trim() ||
-    last(request.headers.get("x-forwarded-for")) ||
-    "unknown"
-  );
+  if (onVercel) {
+    const fromHost = last(request.headers.get("x-vercel-forwarded-for")) || request.headers.get("x-real-ip")?.trim();
+    if (fromHost) return fromHost;
+  }
+  return last(request.headers.get("x-forwarded-for")) || "unknown";
 }
 
 // ---------------------------------------------------------------------------
@@ -136,11 +142,11 @@ export function clientIp(request: Request): string {
 // x-demo-passcode header. Hashing both sides first gives equal lengths, so
 // the comparison takes the same time whatever was sent.
 //
-// Guessing is stopped by the passcode's length, not by a lockout: a lockout
-// that also shuts out the right passcode lets anyone close the demo with a
-// few wrong guesses, and one that lets the right passcode through stops
-// nothing. So a DEMO_PASSCODE shorter than 12 characters is refused outright,
-// and guesses are slowed by the per-IP limit. Use a long random one.
+// Guessing is stopped first by the passcode's length: a DEMO_PASSCODE shorter
+// than 12 characters is refused outright. Use a long random one. Guesses are
+// slowed by the per-IP limit, and held to 600 a minute from everyone together:
+// past that, no passcode is tried at all until the minute is over (the right
+// one included, or the cap would stop nothing).
 // ---------------------------------------------------------------------------
 
 export const PASSCODE_HEADER = "x-demo-passcode";
@@ -181,8 +187,14 @@ export function guard(request: Request, now: number = Date.now()): Response | nu
       { status: 503 },
     );
   }
-  if (!passcodeOk(request.headers.get(PASSCODE_HEADER))) {
-    return Response.json({ error: "This demo needs a passcode" }, { status: 401 });
+  if (process.env.DEMO_PASSCODE) {
+    if (wrongPasscodes.resetAt > now && wrongPasscodes.count >= LIMITS.wrongPasscodesPerMinute) {
+      return tooMany(secondsLeft(wrongPasscodes, now));
+    }
+    if (!passcodeOk(request.headers.get(PASSCODE_HEADER))) {
+      bump(wrongPasscodes, now);
+      return Response.json({ error: "This demo needs a passcode" }, { status: 401 });
+    }
   }
 
   if (bump(total, now) > LIMITS.totalRequestsPerMinute) return tooMany(secondsLeft(total, now));

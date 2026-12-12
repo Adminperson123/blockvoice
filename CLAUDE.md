@@ -61,9 +61,11 @@ Both routes spend Oscar's API key, so both call `guard(request)` from `lib/guard
   is at most 20,000 characters. Over a cap is a 400.
 - Rate limit: 20 requests per minute per IP, both routes together, then a 429. It is counted in
   memory on each server instance. It is a demo guard, not real protection. The IP comes from the
-  host's own header (x-vercel-forwarded-for on Vercel), never from the first address a caller sends.
+  host's own header (x-vercel-forwarded-for, trusted only on Vercel), never from the first address a
+  caller sends.
   One more cap ignores the IP: 300 requests a minute in total from callers who passed the passcode.
-  A DEMO_PASSCODE under 12 characters is refused: its length is what stops guessing.
+  A DEMO_PASSCODE under 12 characters is refused: its length is what stops guessing. Past 600 wrong
+  passcodes a minute from everyone together, no passcode is tried until the minute is over.
 - Passcode: when the `DEMO_PASSCODE` env var is set, both routes need the `x-demo-passcode` header
   or answer 401. The page then shows a passcode field. When it is not set, nothing changes.
 - Set DEMO_PASSCODE (12 or more characters) before the first public deploy, so strangers cannot spend the API key.

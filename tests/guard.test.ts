@@ -45,6 +45,7 @@ test("the limits are the agreed ones", () => {
     requestsPerMinute: 20,
     totalRequestsPerMinute: 300,
     minPasscodeChars: 12,
+    wrongPasscodesPerMinute: 600,
   });
 });
 
@@ -141,31 +142,43 @@ test("the rate limit allows 20 requests a minute per IP, then blocks", () => {
 test("clientIp reads the address the host reports", () => {
   const withHeaders = (headers: Record<string, string>) => new Request("http://localhost/", { headers });
   // The first address in x-forwarded-for is whatever the caller typed: never used.
-  assert.equal(clientIp(withHeaders({ "x-forwarded-for": "9.9.9.9, 10.0.0.1" })), "10.0.0.1");
-  assert.equal(clientIp(withHeaders({ "x-real-ip": "8.8.8.8" })), "8.8.8.8");
-  // The host's own header wins over anything the caller sends.
-  assert.equal(clientIp(withHeaders({ "x-vercel-forwarded-for": "7.7.7.7", "x-forwarded-for": "1.2.3.4", "x-real-ip": "8.8.8.8" })), "7.7.7.7");
-  assert.equal(clientIp(withHeaders({})), "unknown");
+  assert.equal(clientIp(withHeaders({ "x-forwarded-for": "9.9.9.9, 10.0.0.1" }), false), "10.0.0.1");
+  // Off Vercel, the Vercel headers could be typed by the caller: ignored.
+  assert.equal(clientIp(withHeaders({ "x-vercel-forwarded-for": "7.7.7.7", "x-real-ip": "8.8.8.8" }), false), "unknown");
+  // On Vercel, the host's own header wins over anything the caller sends.
+  assert.equal(clientIp(withHeaders({ "x-vercel-forwarded-for": "7.7.7.7", "x-forwarded-for": "1.2.3.4", "x-real-ip": "8.8.8.8" }), true), "7.7.7.7");
+  assert.equal(clientIp(withHeaders({ "x-real-ip": "8.8.8.8" }), true), "8.8.8.8");
+  assert.equal(clientIp(withHeaders({}), true), "unknown");
 });
 
 test("callers without the passcode cannot use up the cap on everyone together", () => {
   process.env.DEMO_PASSCODE = "open-sesame-2026";
   const from = (i: number) => `10.1.${Math.floor(i / 250)}.${i % 250}`;
   for (let i = 0; i < 400; i++) {
-    assert.equal(guard(post("/api/chat", {}, { "x-vercel-forwarded-for": from(i), "x-demo-passcode": "guess" }), 1_000)?.status, 401);
+    assert.equal(guard(post("/api/chat", {}, { "x-forwarded-for": from(i), "x-demo-passcode": "guess" }), 1_000)?.status, 401);
   }
-  assert.equal(guard(post("/api/chat", {}, { "x-vercel-forwarded-for": "10.9.9.9", "x-demo-passcode": "open-sesame-2026" }), 1_000), null);
+  assert.equal(guard(post("/api/chat", {}, { "x-forwarded-for": "10.9.9.9", "x-demo-passcode": "open-sesame-2026" }), 1_000), null);
+});
+
+test("600 wrong passcodes in a minute stop every passcode try until the minute is over", () => {
+  process.env.DEMO_PASSCODE = "open-sesame-2026";
+  const from = (i: number) => `10.4.${Math.floor(i / 250)}.${i % 250}`;
+  const tryCode = (i: number, code: string, now: number) => guard(post("/api/chat", {}, { "x-forwarded-for": from(i), "x-demo-passcode": code }), now);
+  for (let i = 0; i < 600; i++) assert.equal(tryCode(i, "guess", 2_000)?.status, 401);
+  assert.equal(tryCode(600, "guess", 2_000)?.status, 429);
+  assert.equal(tryCode(601, "open-sesame-2026", 2_000)?.status, 429, "the right passcode is not tried either");
+  assert.equal(tryCode(602, "open-sesame-2026", 2_000 + 60_000), null, "open again after a minute");
 });
 
 test("a DEMO_PASSCODE shorter than 12 characters is refused for everyone, right passcode included", async () => {
   process.env.DEMO_PASSCODE = "short";
-  const res = guard(post("/api/chat", {}, { "x-vercel-forwarded-for": "10.3.0.1", "x-demo-passcode": "short" }));
+  const res = guard(post("/api/chat", {}, { "x-forwarded-for": "10.3.0.1", "x-demo-passcode": "short" }));
   assert.equal(res?.status, 503);
   assert.match((await res!.json()).error, /at least 12 characters/);
 });
 
 test("every caller together is capped at 300 requests a minute", () => {
-  const call = (i: number, now: number) => guard(post("/api/chat", {}, { "x-vercel-forwarded-for": `10.2.${Math.floor(i / 250)}.${i % 250}` }), now);
+  const call = (i: number, now: number) => guard(post("/api/chat", {}, { "x-forwarded-for": `10.2.${Math.floor(i / 250)}.${i % 250}` }), now);
   for (let i = 0; i < 300; i++) assert.equal(call(i, 5_000), null);
   assert.equal(call(300, 5_000)?.status, 429);
   assert.equal(call(301, 5_000 + 60_000), null, "the window resets after a minute");
