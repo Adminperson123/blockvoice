@@ -248,3 +248,107 @@ ol {
     font-size: 16px;
   }
 }
+fieldset {
+  padding: 0;
+  margin: 0;
+  border: none;
+  min-width: 0;
+}
+select,
+textarea {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 12px;
+  border: 1px solid #91a398;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 400;
+  color: inherit;
+  background: white;
+}
+textarea {
+  height: 125px;
+}
+small,
+footer {
+  display: block;
+  font-size: 14px;
+  font-weight: 400;
+  color: #455e52;
+  margin: 16px 0;
+}
+footer {
+  border-top: 1px solid #ccd5cb;
+  margin-top: 40px;
+  padding-top: 16px;
+}
+.link,
+.outline,
+.row {
+  background: none;
+  color: #126043;
+}
+.link {
+  padding: 14px 0;
+  width: auto;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.outline,
+.row {
+  border: 1px solid #91a398;
+  margin-top: 12px;
+}
+.link:hover,
+.outline:hover,
+.row:hover {
+  background: #edf3e8;
+}
+.row {
+  background: white;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+}
+.row small {
+  margin: 4px 0;
+}
+.row img {
+  object-fit: cover;
+  border-radius: 6px;
+}
+.preview {
+  width: 100%;
+  max-height: 320px;
+  object-fit: contain;
+  border-radius: 10px;
+}
+.photo {
+  padding: 18px;
+  background: #eff5eb;
+  border-radius: 10px;
+}
+.photo input {
+  border: none;
+  padding: 6px 0;
+  font-size: 15px;
+}
+.text {
+  white-space: pre-wrap;
+  user-select: all;
+}
+.action {
+  display: block;
+  margin-top: 16px;
+  text-align: center;
+  font-weight: 600;
+  padding: 8px;
+}
+h1 {
+  margin-top: 32px;
+}
+aside {
+  margin-bottom: 14px;
+}

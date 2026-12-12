@@ -14,36 +14,6 @@ try {
     viewport: { width: 390, height: 844 },
     permissions: ["clipboard-read", "clipboard-write"],
   });
-  const url = "https://example.gov/open";
-  const plan = {
-    steps: [
-      {
-        title: "Sample license",
-        requirement: "Apply here.",
-        office: "City Hall",
-        phone: "555-555-0101",
-        url,
-      },
-    ],
-    competitors: [
-      {
-        name: "Example shop",
-        detail: "Sample rating",
-        url: "https://example.org",
-      },
-    ],
-    gap: "Test lunch service.",
-    moves: ["Try a tasting.", "Offer a preview.", "Collect referrals."],
-  };
-  await page.route("**/api/plan", async (route) => {
-    const { business, city } = route.request().postDataJSON();
-    assert.equal(business, "Taco truck");
-    assert.equal(city, "Santa Ana, CA");
-    await route.fulfill({
-      contentType: "application/x-ndjson",
-      body: JSON.stringify({ plan }) + "\n",
-    });
-  });
   for (let i = 0; i < 40; i++) {
     if (
       await fetch("http://localhost:3189")
@@ -66,21 +36,75 @@ try {
     }
     await page.setViewportSize({ width: 390, height: 844 });
   }
+
   await fits();
-  await page.getByText("Nail salon in Anaheim").click();
-  assert.equal(await page.getByLabel("City").inputValue(), "Anaheim, CA");
-  await page.getByText("Taco truck in Santa Ana").click();
-  await page.getByText("Build my checklist", { exact: false }).click();
-  await page.getByText("Copy checklist").click({ timeout: 6000 });
-  await page.getByText("Checklist copied.").waitFor({ timeout: 3000 });
+  const click = (label) =>
+    page
+      .getByRole("button", { name: label, exact: true })
+      .click({ timeout: 4000 });
+  const credentials = async (pw) => {
+    await page.getByLabel("Username").fill("resident");
+    await page.getByLabel("Password", { exact: true }).fill(pw);
+  };
+  await click("Create a resident profile");
+  await credentials("sample-password");
+  await click("Create profile");
+  await click("Report an issue →");
+  await page
+    .locator("input[type=file]")
+    .setInputFiles({
+      name: "sample.png",
+      mimeType: "image/png",
+      buffer: await page.screenshot(),
+    });
+  await page.locator(".preview").waitFor({ timeout: 4000 });
+  await page.getByLabel("Address or intersection").fill("Example and Test");
+  await fits();
+  await page.route("**/api/report", async (route) => {
+    const data = route.request().postDataJSON();
+    assert.ok(data.image.startsWith("/9j/"));
+    assert.equal(data.location, undefined);
+    await route.fulfill({
+      json: { kind: "Pothole", description: "A pothole is visible." },
+    });
+  });
+  await click("Draft with Claude and Tavily");
+  await click("Save and see where to report");
+  await click("Copy report");
+  await page.getByText("Report copied.").waitFor({ timeout: 3000 });
   assert.ok(
-    (await page.evaluate(() => navigator.clipboard.readText())).includes(url),
+    (await page.evaluate(() => navigator.clipboard.readText())).includes(
+      "Example and Test",
+    ),
   );
-  assert.equal(await page.locator("li").count(), 3);
-  assert.equal(await page.locator("a[href^=tel]").count(), 2);
+  assert.match(
+    await page.locator("a[target]").getAttribute("href"),
+    /^https:\/\/www.cityofirvine.gov/,
+  );
   await fits();
+  await page.getByLabel("City reference number").fill("TEST-123");
+  await click("Save reference");
+  await page
+    .getByText("Your reference was saved on this device.")
+    .waitFor({ timeout: 3000 });
+  await click("Sign out");
+  await click("Sign in");
+  await credentials("wrong-password");
+  await click("Sign in");
+  await page
+    .getByText("Check your password and try again.")
+    .waitFor({ timeout: 3000 });
+  await credentials("sample-password");
+  await click("Sign in");
+  await page.getByText(/Reference entered/).waitFor({ timeout: 4000 });
+  await click("Report an issue →");
+  await click("Continue manually");
+  await page.getByLabel("Address or intersection").fill("Test street");
+  await page.getByLabel("Description").fill("Broken sidewalk.");
+  await click("Save and see where to report");
+  await page.getByText("Copy report").waitFor({ timeout: 4000 });
   console.log(
-    "Chrome passed both examples, result cards, phone links, clipboard and widths 320/390/430/1024.",
+    "Login, wrong password, photo, AI draft, city link, clipboard, encrypted history, manual report and widths 320/390/430/1024 passed.",
   );
 } finally {
   server.kill();

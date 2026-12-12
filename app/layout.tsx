@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Open Sign",
-  description: "Find local permits, forms and contacts for your business.",
+  title: "BlockVoice",
+  description: "Prepare a neighborhood service request for your city.",
 };
 
 export const viewport: Viewport = {
