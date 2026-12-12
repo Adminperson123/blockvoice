@@ -6,6 +6,7 @@ import { hashPassword, passwordMatches, reporterId, tokenFor } from "../lib/sess
 import { longestOpenFirst, type Card } from "../lib/feed";
 import { Snap } from "../lib/snap";
 import { goal, standing } from "../lib/cities";
+import { look, pinpoint } from "../lib/openai";
 
 const report = {
   city: "Los Angeles" as const,
@@ -111,6 +112,19 @@ test("green within the city's goal, yellow past half of it, red past it", () => 
   assert.equal(goal("Irvine", "Pothole"), undefined);
   assert.deepEqual([0.4, 0.6, 1.1].map((d) => standing(d, 1)), ["green", "yellow", "red"]);
   assert.deepEqual([3, 4, 8].map((d) => standing(d, 7)), ["green", "yellow", "red"]);
+});
+
+test("OpenAI names the problem and reads a described place, and a bad reply is refused", async () => {
+  const says = (content: object, status = 200) => reply({ choices: [{ message: { content: JSON.stringify(content) } }] }, status);
+  assert.deepEqual(await look("/9j/AA", "", undefined, says({ kind: "Pothole", description: "A pothole." })), {
+    kind: "Pothole",
+    description: "A pothole.",
+  });
+  await assert.rejects(look("/9j/AA", "", undefined, says({ kind: "Send money", description: "x" })));
+  await assert.rejects(look("/9j/AA", "", undefined, says({}, 401)));
+  const spot = await pinpoint("the 10 over the 405", undefined, says({ search: "I-10 over I-405, Los Angeles", lat: 34.03, lng: -118.43 }));
+  assert.equal(spot.search, "I-10 over I-405, Los Angeles");
+  await assert.rejects(pinpoint("x", undefined, says({ search: "x", lat: 999, lng: 0 })));
 });
 
 test("a snap needs a JPEG and a location", () => {

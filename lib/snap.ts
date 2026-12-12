@@ -7,6 +7,7 @@ import { cities, desks, type City, type Issue } from "./cities";
 import { db, photoUrl } from "./db";
 import { card, COLUMNS, POINTS } from "./feed";
 import { compose, send } from "./mail";
+import { look, pinpoint } from "./openai";
 import { locate } from "./place";
 import { draft } from "./report";
 
@@ -20,7 +21,7 @@ export const Snap = z
       .regex(/^\/9j\/[a-zA-Z0-9+/]+=*$/, "The photo must be a JPEG."),
     lat: z.number().min(-90).max(90).optional(),
     lng: z.number().min(-180).max(180).optional(),
-    address: z.string().trim().max(200).optional(),
+    address: z.string().trim().max(300).optional(),
   })
   .refine((v) => (v.lat !== undefined && v.lng !== undefined) || v.address, "Add the location of the problem.");
 
@@ -32,8 +33,8 @@ const noWeb = {
   extract: async () => ({ results: [] }),
 };
 
-// With no Claude key the photo is not read, but Tavily still finds the city's
-// own reporting page. Only a link on the city's own domain is kept.
+// With no Claude key, Tavily still finds the city's own reporting page.
+// Only a link on the city's own domain is kept.
 async function cityPage(city: string) {
   const desk = cities.includes(city as City) ? desks[city as City] : undefined;
   if (!desk || !process.env.TAVILY_API_KEY) return {};
@@ -49,12 +50,19 @@ async function cityPage(city: string) {
   }
 }
 
-async function classify(city: string, image: string, signal?: AbortSignal) {
+async function classify(city: string, image: string, notes: string, signal?: AbortSignal) {
   const unknown = { kind: "Other" as Issue, description: "Photo report. Not classified yet.", classified: false };
-  if (!process.env.ANTHROPIC_API_KEY) return { ...unknown, ...(await cityPage(city)) };
+  if (!process.env.ANTHROPIC_API_KEY) {
+    // No Claude key: OpenAI names the problem when its key is set.
+    const [page, seen] = await Promise.all([
+      cityPage(city),
+      process.env.OPENAI_API_KEY ? look(image, notes, signal).catch(() => null) : null,
+    ]);
+    return seen ? { ...seen, ...page, classified: true } : { ...unknown, ...page };
+  }
   try {
     const found = await draft(
-      { city, notes: "", image },
+      { city, notes, image },
       { signal },
       process.env.TAVILY_API_KEY ? undefined : noWeb,
     );
@@ -69,9 +77,19 @@ export async function snap(
   input: z.infer<typeof Snap>,
   signal?: AbortSignal,
 ) {
-  const where = input.address
+  let where = input.address
     ? await locate({ address: input.address }).catch(() => null)
     : await locate({ lat: input.lat!, lng: input.lng! }).catch(() => null);
+  // Not an address the map knows: read it as a description of the place.
+  let described = false;
+  if (!where && input.address && process.env.OPENAI_API_KEY) {
+    const spot = await pinpoint(input.address, signal).catch(() => null);
+    const near = spot && (await locate({ lat: spot.lat, lng: spot.lng }).catch(() => null));
+    if (spot && near) {
+      where = { ...near, place: spot.search.slice(0, 200) };
+      described = true;
+    }
+  }
   if (!where)
     return {
       error: input.address
@@ -80,7 +98,8 @@ export async function snap(
       status: 422,
     } satisfies Failure;
   const city = where.city ?? (where.cityName || "Unknown city");
-  const found = await classify(city, input.image, signal);
+  const found = await classify(city, input.image, input.address ?? "", signal);
+  if (described) found.description += " The place was described in words, so the map pin is approximate.";
 
   const path = randomUUID() + ".jpg";
   const stored = await db()

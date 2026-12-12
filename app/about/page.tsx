@@ -19,7 +19,7 @@ export default function About() {
       <h2>How it works</h2>
       <ol>
         <li>Take one photo. Your phone adds the location.</li>
-        <li>Claude names the problem from the picture. Tavily finds the city&apos;s own reporting page.</li>
+        <li>AI names the problem from the picture. Tavily finds the city&apos;s own reporting page.</li>
         <li>BlockVoice writes the email to the city&apos;s 311 desk and files the photo and place in a shared database.</li>
         <li>Volunteer reporters check open reports and earn points. Two reporters, or the original one, must agree before a report shows as fixed.</li>
       </ol>

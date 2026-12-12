@@ -11,7 +11,10 @@ a public feed until someone confirms it is fixed.
 ## What it does
 
 - One photo is the whole report. The phone adds the location, or the reporter types an address.
-- Claude names the problem from the picture (`lib/report.ts`, `lib/claude.ts`).
+- AI names the problem from the picture: Claude when `ANTHROPIC_API_KEY` is set (`lib/report.ts`,
+  `lib/claude.ts`), otherwise OpenAI (`lib/openai.ts`). The live site runs on OpenAI today.
+- A place can be typed or dictated as a description ("the overpass where the 10 crosses the 405")
+  and the AI turns it into a map pin, marked approximate.
 - Tavily searches the city's own website for how to report it and the link is shown on the report
   (`lib/snap.ts`, `lib/report.ts`). Only links on the city's own domain are kept.
 - The email to the city is written from a fixed list of published city inboxes (`lib/cities.ts`,
@@ -27,7 +30,7 @@ of automated filing in other US cities.
 
 ## Stack
 
-Next.js 16 (App Router, TypeScript), the Claude API (`@anthropic-ai/sdk`), Tavily (`@tavily/core`),
+Next.js 16 (App Router, TypeScript), the Claude API (`@anthropic-ai/sdk`), the OpenAI API, Tavily (`@tavily/core`),
 Supabase (Postgres and photo storage), deployed on Vercel.
 
 ## Run it

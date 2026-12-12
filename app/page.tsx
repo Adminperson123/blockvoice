@@ -414,21 +414,24 @@ export default function Home() {
                     Where is the problem?
                     <input
                       required
-                      maxLength={200}
+                      maxLength={300}
                       value={address}
                       onChange={(e) => setAddress(e.target.value)}
-                      placeholder="Street address and city"
+                      placeholder="Address, or describe the place"
                     />
                   </label>
                   {held ? (
                     <button disabled={!!busy}>Send report</button>
                   ) : (
-                    <small>Now take the photo. It will be filed at this address.</small>
+                    <small>
+                      Type it or use the microphone on your keyboard. For example: the overpass where the 10
+                      crosses the 405. Then take the photo.
+                    </small>
                   )}
                 </form>
               ) : (
                 <button className="link" onClick={() => type(true)}>
-                  Not standing at the problem? Type its address
+                  Not standing at the problem? Type or say where it is
                 </button>
               )}
             </>
