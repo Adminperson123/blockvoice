@@ -61,7 +61,17 @@ async function cityPage(city: string) {
       city + " California report a street problem service request",
       { includeDomains: [desk.domain], maxResults: 3 },
     );
-    const hit = results.find((r) => URL.canParse(r.url) && new URL(r.url).hostname.endsWith(desk.domain));
+    const hit = results.find((r) => {
+      if (!URL.canParse(r.url)) return false;
+      const u = new URL(r.url);
+      return (
+        u.protocol === "https:" &&
+        !u.username &&
+        !u.password &&
+        !u.port &&
+        [desk.domain, "www." + desk.domain].includes(u.hostname)
+      );
+    });
     return hit ? { source: hit.url } : {};
   } catch {
     return {};
